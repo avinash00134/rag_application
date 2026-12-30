@@ -6,7 +6,7 @@ I'm developing it phase by phase, testing each module before moving to the next 
 
 **Repository:** https://github.com/avinash00134/rag_application
 
-**Current Progress:** Phase 8 of 9 completed.
+**Current Progress:** All 9 development phases have been implemented. Phase 9 testing and deployment validation are partially complete; see the testing notes and remaining gaps below.
 
 ---
 
@@ -97,7 +97,7 @@ The application is divided into nine phases. Each phase implements a specific co
 | 6 | Prompt injection protection, PII masking and rate limiting | Completed |
 | 7 | LLM integration and streaming responses | Completed |
 | 8 | Next.js frontend and remaining account/document screens | Completed |
-| 9 | Broader testing, monitoring, Docker and deployment | Next |
+| 9 | Broader testing, monitoring, Docker and deployment | Implemented; validation pending |
 
 ---
 
@@ -915,7 +915,7 @@ Password reset currently returns the reset token in the API response in developm
 - OCR integration tests.
 - Additional document parser integration tests.
 - Redis worker integration testing.
-- Recovery for documents left in `processing` after worker crashes.
+- Further integration testing of stuck document-job recovery under real worker and database failures.
 
 ### Embeddings and Vector Storage
 
@@ -943,10 +943,9 @@ Password reset currently returns the reset token in the API response in developm
 
 - Browser-based end-to-end testing of the frontend against the backend.
 - Custom prompt-template editing screens (manage templates through `/api/v1/prompts` for now).
-- Prometheus metrics.
-- Monitoring and deployment configuration.
+- Production monitoring, alerting, and deployment hardening beyond the current `/metrics` endpoint and Docker Compose setup.
 
-The Phase 8 frontend includes upload progress tracking. Browser-based end-to-end validation and the remaining observability/deployment work are still pending.
+The Phase 9 update adds a `/metrics` endpoint and Docker health checks. The Docker image build, container startup, and browser-based end-to-end flow have not yet been validated.
 
 ---
 
@@ -1243,9 +1242,110 @@ The production build and TypeScript type check passed.
 
 ---
 
-# Upcoming: Phase 9 – Testing, Monitoring, Docker and Deployment
+# Phase 9 – Testing, Monitoring, Docker and Deployment
 
-Phase 9 is the final planned phase. It will focus on broader automated and integration testing, monitoring (including a `/metrics` endpoint), Docker packaging, and deployment configuration.
+Phase 9 completes the nine-phase implementation plan by adding operational support and expanding backend testing. The project now includes Docker configuration, container health checks, a Prometheus-compatible metrics endpoint, stuck document-job recovery, and additional parser and evaluation code.
+
+**Implementation status:** Phase 9 changes are written and 29 backend tests passed. The Docker Compose configuration parses successfully, but the images have not been built and the containers have not been run. Treat the Docker deployment steps below as instructions to validate locally, not as a verified deployment.
+
+### 1. Docker and Docker Compose
+
+The Phase 9 update includes Docker files and Docker Compose configuration for running the application services together. Container health checks are included so service health can be inspected through Docker.
+
+From the `rag_application` project root, with Docker Desktop running, first ensure that `.env` exists. If you already have an `.env` file, keep it; do not overwrite it with `.env.example`.
+
+If `.env` does not exist, create it:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Set at least the required secret and LLM credentials in `.env`:
+
+```env
+SECRET_KEY=your-secret-key
+LLM_API_KEY=your-provider-api-key
+```
+
+Then build and start the services:
+
+```powershell
+docker compose up -d --build
+```
+
+Check container status:
+
+```powershell
+docker compose ps
+```
+
+When the frontend service is running, open:
+
+```text
+http://localhost:3000
+```
+
+The first Docker build may take some time because dependencies and base images need to be downloaded.
+
+### 2. Application Metrics
+
+Phase 9 adds a `/metrics` endpoint for exposing application metrics in a Prometheus-compatible format. Use the running API's `/metrics` route to inspect the metrics output and configure a monitoring system to scrape it as appropriate for the deployment environment.
+
+### 3. Document-Job Recovery
+
+Added recovery handling for document-processing jobs that remain stuck in a processing state. This is intended to improve recovery from interrupted document-processing work. Validate the behaviour with the actual worker and database configuration before relying on it in production.
+
+### 4. Additional Parser and Evaluation Code
+
+Phase 9 includes additional document parser and evaluation code to extend the existing ingestion and retrieval/testing foundation. Coverage is not complete: OCR, legacy `.doc` parsing, and real retrieval quality still require dedicated validation.
+
+### 5. Phase 9 Testing
+
+The Phase 9 backend test run completed with 29 passing tests.
+
+| Validation | Result |
+|---|---|
+| Backend automated tests | 29 passed |
+| Docker Compose configuration parsing | Passed |
+| Docker image build | Not run / unverified |
+| Docker container startup | Not run / unverified |
+| PostgreSQL integration | Not tested |
+| Real embedding and LLM provider calls | Not tested |
+| OCR and legacy `.doc` processing | Not tested |
+| Frontend browser flow against the backend | Not tested |
+
+The 29 passing tests were run against the backend test setup. They do not establish that the full Docker deployment, external services, real model providers, or browser workflows work end to end.
+
+### 6. Known Gaps
+
+The following items remain outside the completed Phase 9 implementation or still need further work:
+
+- Model-based input and output moderation is not implemented.
+- There is no frontend screen for managing custom prompt templates; use the backend `/api/v1/prompts` endpoints through `/docs`.
+- LangGraph and LangChain Runnables are not used; provider integrations use the official provider SDKs.
+- Document processing, extraction, and embedding do not each have separate log files.
+- Tests do not cover OCR, legacy `.doc` parsing, real retrieval quality, or every CRUD endpoint.
+- Password reset still needs an email delivery service.
+- Docker has not yet been built or run, and the full Compose deployment remains unverified.
+- PostgreSQL, live model providers, OCR, and the browser workflow have not yet been integration-tested.
+
+### 7. Recommended First End-to-End Validation
+
+After starting the services, validate the core user journey in this order:
+
+1. Register a user account and sign in.
+2. Upload a small PDF document.
+3. Wait until the document status changes to `indexed`.
+4. Open chat and ask a question whose answer is present in the uploaded PDF.
+5. Check that the response streams and includes source citations.
+
+If a step fails, inspect the API and worker logs:
+
+```powershell
+docker compose logs api worker
+```
+
+Review the output before sharing it. Remove API keys, tokens, passwords, personal information, and other sensitive values from logs.
 
 # Running Tests
 
@@ -1266,9 +1366,10 @@ pytest -v
 | Phase 6 – Security, PII Masking and Rate Limiting | 19 |
 | Phase 7 – LLM Integration and Streaming Responses | 20 |
 | Phase 8 – Frontend | Production build and type check passed (not a test-count metric) |
+| Phase 9 – Backend and operational additions | 29 (separate Phase 9 run) |
 | **Total reported phase-level tests (Phases 2–7)** | **85** |
 
-Note: These are reported phase-level test counts. They should not be interpreted as 85 unique tests in a single full-suite run unless verified. Phase 8 build and type-check results are reported separately.
+Note: These are reported phase-level test counts. They should not be interpreted as unique tests in a single full-suite run unless verified. The 29 Phase 9 tests are reported as a separate run and may overlap earlier test coverage. Phase 8 build and type-check results are reported separately.
 
 ### Testing Environment
 
@@ -1280,8 +1381,9 @@ Note: These are reported phase-level test counts. They should not be interpreted
 - Phase 6 security and PII masking tests.
 - Phase 7 chat and streaming tests using a fake offline model.
 - Phase 8 frontend production build and type check.
+- Phase 9 backend test run (29 passed) and Docker Compose configuration parsing.
 
-PostgreSQL integration, real embedding models, cross-encoder reranking, optional Presidio integration, and live LLM provider integration still require validation.
+PostgreSQL integration, real embedding models, cross-encoder reranking, optional Presidio integration, live LLM provider integration, Docker image/container execution, OCR, and browser-based end-to-end flows still require validation.
 
 ---
 
@@ -1308,8 +1410,8 @@ The README will be updated as development progresses.
 
 ---
 
-**Current Phase:** 8 – Next.js Frontend and Account/Document Management
+**Current Phase:** 9 – Testing, Monitoring, Docker and Deployment (implementation complete; validation gaps remain)
 
-**Next Phase:** 9 – Testing, Monitoring, Docker and Deployment
+**Next Step:** End-to-end validation of Docker Compose, PostgreSQL, real model providers, OCR, and the frontend browser flow
 
 **Repository:** https://github.com/avinash00134/rag_application
