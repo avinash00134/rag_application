@@ -6,7 +6,7 @@ I'm developing it phase by phase, testing each module before moving to the next 
 
 **Repository:** https://github.com/avinash00134/rag_application
 
-**Current Progress:** Phase 7 of 9 completed.
+**Current Progress:** Phase 8 of 9 completed.
 
 ---
 
@@ -32,7 +32,8 @@ I'm developing it phase by phase, testing each module before moving to the next 
 | Conversation Management | Database-backed conversation history |
 | Prompt Management | Built-in and custom domain prompts |
 | Evaluation | Recall@K, Precision@K, MRR |
-| LLM Framework | LangChain (upcoming integration) |
+| LLM Integration | OpenAI, Anthropic, Gemini (official provider SDKs) |
+| Frontend | Next.js |
 | Testing | Pytest |
 | Containerization | Docker, Docker Compose |
 
@@ -95,8 +96,8 @@ The application is divided into nine phases. Each phase implements a specific co
 | 5 | Conversation memory and domain-specific prompts | Completed |
 | 6 | Prompt injection protection, PII masking and rate limiting | Completed |
 | 7 | LLM integration and streaming responses | Completed |
-| 8 | Frontend and remaining CRUD operations | Pending |
-| 9 | Testing, monitoring, Docker and deployment | Pending |
+| 8 | Next.js frontend and remaining account/document screens | Completed |
+| 9 | Broader testing, monitoring, Docker and deployment | Next |
 
 ---
 
@@ -871,7 +872,7 @@ Once the application is running, access the interactive API documentation:
 - **Swagger UI:** http://127.0.0.1:8000/docs
 - **ReDoc:** http://127.0.0.1:8000/redoc
 
-The API currently covers:
+The backend API currently covers:
 
 - User authentication.
 - User management.
@@ -915,7 +916,6 @@ Password reset currently returns the reset token in the API response in developm
 - Additional document parser integration tests.
 - Redis worker integration testing.
 - Recovery for documents left in `processing` after worker crashes.
-- Upload progress tracking.
 
 ### Embeddings and Vector Storage
 
@@ -941,12 +941,12 @@ Password reset currently returns the reset token in the API response in developm
 
 ### Frontend and Observability
 
-- Frontend implementation.
-- Upload progress tracking.
+- Browser-based end-to-end testing of the frontend against the backend.
+- Custom prompt-template editing screens (manage templates through `/api/v1/prompts` for now).
 - Prometheus metrics.
 - Monitoring and deployment configuration.
 
-Upload progress tracking is planned for Phase 8.
+The Phase 8 frontend includes upload progress tracking. Browser-based end-to-end validation and the remaining observability/deployment work are still pending.
 
 ---
 
@@ -1165,9 +1165,87 @@ The Phase 7 update includes database changes, so run the migration before starti
 
 ---
 
-# Upcoming: Phase 8 – Frontend and Remaining CRUD Operations
+# Phase 8 – Next.js Frontend and Account/Document Management
 
-Phase 8 will introduce the Next.js frontend and the remaining account and document management screens.
+Phase 8 adds a Next.js frontend in the `frontend/` directory. It provides a browser-based interface for the existing FastAPI backend, covering authentication, document workflows, RAG chat, conversations, and account management.
+
+### 1. Authentication Screens
+
+Implemented frontend screens for:
+
+- User sign-in.
+- User registration.
+- Password reset.
+
+### 2. Dashboard and Document Management
+
+Implemented:
+
+- Dashboard.
+- Multi-file document upload with progress feedback.
+- Document listing and management.
+- Extracted-text viewing.
+- Document chunk preview.
+- Re-indexing of documents.
+
+### 3. RAG Chat Interface
+
+Implemented:
+
+- Streaming chat responses.
+- Markdown rendering.
+- Source citations.
+- Stop-generation control.
+- Conversation and thread management.
+- Domain selection.
+
+The chat interface consumes the Phase 7 streaming chat API.
+
+### 4. Account Management
+
+Implemented screens for:
+
+- Profile management.
+- Password changes.
+- Account deletion.
+
+### 5. Run the Frontend
+
+Extract the Phase 8 update so that the `frontend/` folder is inside the existing `rag_application/` project. Keep the FastAPI backend running in its own terminal. Open a second terminal and run:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open the frontend at:
+
+```text
+http://localhost:3000
+```
+
+If the backend is not running at `http://127.0.0.1:8000`, configure `API_URL` for the frontend before starting the development server.
+
+### 6. Build and Type-Check Results
+
+The production build and TypeScript type check passed.
+
+**Testing limitation:** The frontend has not yet been manually clicked through in a browser or verified end-to-end against the running backend. Test document upload and chat first, including authentication and streaming behaviour.
+
+### 7. Frontend Limitations and Security Considerations
+
+- There is no frontend screen for editing custom prompt templates yet. Use the backend `/api/v1/prompts` endpoints through Swagger UI at `/docs`.
+- Authentication tokens are stored in browser session storage. HttpOnly, Secure cookies with an appropriate CSRF strategy are safer for production deployments.
+- The frontend forwards API requests to the backend. Consequently, backend IP-based rate limiting may see requests as coming from the same proxy/server address rather than each end user's IP.
+- During local development, if repeated document-page refreshes trigger `Too many requests`, adjust `RATE_LIMIT_API` and `RATE_LIMIT_AUTH` in the backend `.env` carefully. Do not weaken production rate limits as a workaround.
+- Configure `API_URL` if the backend is hosted somewhere other than `http://127.0.0.1:8000`.
+
+---
+
+# Upcoming: Phase 9 – Testing, Monitoring, Docker and Deployment
+
+Phase 9 is the final planned phase. It will focus on broader automated and integration testing, monitoring (including a `/metrics` endpoint), Docker packaging, and deployment configuration.
 
 # Running Tests
 
@@ -1187,9 +1265,10 @@ pytest -v
 | Phase 5 – Conversation Memory and Prompts | 16 |
 | Phase 6 – Security, PII Masking and Rate Limiting | 19 |
 | Phase 7 – LLM Integration and Streaming Responses | 20 |
-| **Total reported across phases** | **85** |
+| Phase 8 – Frontend | Production build and type check passed (not a test-count metric) |
+| **Total reported phase-level tests (Phases 2–7)** | **85** |
 
-Note: These are phase-level test counts. They should not be interpreted as 65 unique tests in a single full-suite run unless verified.
+Note: These are reported phase-level test counts. They should not be interpreted as 85 unique tests in a single full-suite run unless verified. Phase 8 build and type-check results are reported separately.
 
 ### Testing Environment
 
@@ -1200,6 +1279,7 @@ Note: These are phase-level test counts. They should not be interpreted as 65 un
 - SQLite for Phase 5 conversation and prompt management tests.
 - Phase 6 security and PII masking tests.
 - Phase 7 chat and streaming tests using a fake offline model.
+- Phase 8 frontend production build and type check.
 
 PostgreSQL integration, real embedding models, cross-encoder reranking, optional Presidio integration, and live LLM provider integration still require validation.
 
@@ -1228,8 +1308,8 @@ The README will be updated as development progresses.
 
 ---
 
-**Current Phase:** 7 – LLM Integration and Streaming Responses
+**Current Phase:** 8 – Next.js Frontend and Account/Document Management
 
-**Next Phase:** 8 – Frontend and Remaining CRUD Operations
+**Next Phase:** 9 – Testing, Monitoring, Docker and Deployment
 
 **Repository:** https://github.com/avinash00134/rag_application
