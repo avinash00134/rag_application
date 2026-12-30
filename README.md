@@ -1,10 +1,12 @@
 # RAG Application
 
-I'm building this project to understand and implement a complete Retrieval-Augmented Generation (RAG) application, from document upload and processing to vector search and LLM-based question answering.
+I'm building this project to develop a complete Retrieval-Augmented Generation (RAG) application, covering everything from document upload and text extraction to embeddings, vector search, retrieval, and LLM-based question answering.
 
-The project is being developed phase by phase. I'm keeping the code modular so that each part can be developed, tested, and improved independently.
+I'm developing it phase by phase, testing each module before moving to the next one. The goal is to keep the application modular and make it easier to maintain and extend as new features are added.
 
-**Current progress: Phase 1 – Project Setup and Authentication**
+**Repository:** https://github.com/avinash00134/rag_application
+
+**Current Progress:** Phase 2 of 9 completed.
 
 ## Tech Stack
 
@@ -12,20 +14,19 @@ The project is being developed phase by phase. I'm keeping the code modular so t
 - **Backend:** FastAPI
 - **Database:** PostgreSQL
 - **ORM:** SQLAlchemy (Async)
-- **Database Migrations:** Alembic
-- **Authentication:** JWT and Argon2
+- **Migrations:** Alembic
+- **Authentication:** JWT, Argon2
 - **Validation:** Pydantic
-- **Vector Database:** ChromaDB
-- **LLM Framework:** LangChain
-- **Cache:** Redis
-- **Containerization:** Docker and Docker Compose
+- **Background Tasks:** ARQ, Redis
+- **Document Processing:** Python document parsers, Tesseract OCR, LibreOffice
+- **Vector Database:** ChromaDB (upcoming)
+- **LLM Framework:** LangChain (upcoming)
 - **Testing:** Pytest
-
-Some technologies listed above are planned for upcoming phases and are not yet integrated.
+- **Containerization:** Docker, Docker Compose
 
 ## Project Structure
 
-The application follows a modular structure to keep API routes, business logic, database operations, and configuration separate.
+The application follows a modular structure, keeping API routes, business logic, database operations, and background processing separate.
 
 ```text
 rag_application/
@@ -44,6 +45,8 @@ rag_application/
 │   ├── schemas/
 │   ├── services/
 │   ├── repositories/
+│   │
+│   ├── workers/
 │   ├── database.py
 │   └── main.py
 │
@@ -60,30 +63,31 @@ rag_application/
 
 ## Development Progress
 
-I'm implementing the application in separate phases rather than building everything at once.
+The project is divided into nine phases. Each phase focuses on a specific part of the RAG pipeline.
 
 | Phase | Description | Status |
 |---|---|---|
-| 1 | Project setup, configuration, database and authentication | Completed |
-| 2 | File upload, validation and duplicate detection | Upcoming |
-| 3 | Document extraction and OCR | Upcoming |
-| 4 | Text cleaning, normalization and chunking | Upcoming |
-| 5 | Embedding generation and ChromaDB storage | Upcoming |
-| 6 | Semantic search, hybrid retrieval and reranking | Upcoming |
-| 7 | LLM integration and RAG pipeline | Upcoming |
-| 8 | Chat history and conversational memory | Upcoming |
-| 9 | Dockerization and deployment | Upcoming |
-| 10 | Evaluation, monitoring and optimization | Upcoming |
+| 1 | Project setup, database and authentication | Completed |
+| 2 | File upload and text extraction | Completed |
+| 3 | Preprocessing, chunking, embeddings and ChromaDB | Next |
+| 4 | Retrieval, hybrid search and reranking | Pending |
+| 5 | Conversation memory and domain-specific prompts | Pending |
+| 6 | Prompt injection protection and PII masking | Pending |
+| 7 | LLM integration and streaming responses | Pending |
+| 8 | Frontend and remaining CRUD operations | Pending |
+| 9 | Testing, monitoring, Docker and deployment | Pending |
+
+---
 
 ## Phase 1 – Project Setup and Authentication
 
-The first phase focuses on getting the backend foundation ready before starting document processing.
+The first phase focused on setting up the backend foundation and implementing user authentication.
 
 ### Implemented
 
 - FastAPI project structure.
 - Environment-based configuration using Pydantic Settings.
-- Async SQLAlchemy database integration.
+- Async SQLAlchemy integration.
 - Alembic database migrations.
 - User registration and login.
 - JWT access and refresh tokens.
@@ -98,15 +102,80 @@ The first phase focuses on getting the backend foundation ready before starting 
 - JSON logging with request IDs.
 - Health check endpoints.
 
-### Tests
+---
 
-The current test suite has three passing tests using SQLite.
+## Phase 2 – File Upload and Text Extraction
 
-- Logout and session handling.
-- Refresh-token reuse protection.
-- Single-use password reset and account deletion.
+This phase adds the document ingestion functionality. Users can upload documents, validate files, detect duplicates, and extract their content.
 
-PostgreSQL and Docker Compose integration are still pending testing.
+### Implemented
+
+- Multi-file document upload.
+- File validation.
+- Duplicate file detection.
+- Document extraction.
+- JSON document extraction.
+- Background document processing using ARQ and Redis.
+- Inline processing mode for development.
+- User-level document isolation.
+- Document deletion.
+- Document ownership checks.
+
+### Supported Document Formats
+
+The ingestion pipeline is being developed to support different document formats, including:
+
+- PDF
+- DOCX
+- DOC
+- TXT
+- JSON
+- CSV
+- Images and scanned documents through OCR
+
+Some formats require additional system dependencies and have not yet been fully tested.
+
+### Background Processing
+
+Document processing can run through an ARQ worker backed by Redis.
+
+Start the worker:
+
+```powershell
+arq app.workers.document_worker.WorkerSettings
+```
+
+For local development without a background worker, add this to `.env`:
+
+```env
+TASKS_INLINE=true
+```
+
+This enables inline document processing.
+
+### External Dependencies
+
+Install the following tools for additional document formats:
+
+- **Tesseract OCR:** For extracting text from images and scanned PDFs.
+- **LibreOffice:** For handling legacy `.doc` files.
+
+Both `tesseract` and `soffice` executables must be available in your system PATH.
+
+### Phase 2 Testing
+
+Four automated tests currently pass using SQLite with inline processing.
+
+| Test | Result |
+|---|---|
+| JSON document extraction | Passed |
+| Duplicate and invalid file handling | Passed |
+| User-level document isolation | Passed |
+| Document deletion | Passed |
+
+OCR, other file parsers, and Redis background worker execution are still pending testing.
+
+---
 
 ## Getting Started
 
@@ -114,41 +183,49 @@ PostgreSQL and Docker Compose integration are still pending testing.
 
 - Python 3.11+
 - PostgreSQL
-- Docker Desktop (optional, for containerized infrastructure)
+- Redis
+- Docker Desktop (optional)
+- Tesseract OCR (for image and scanned PDF processing)
+- LibreOffice (for legacy DOC files)
 
-### 1. Clone the repository
+### 1. Clone the Repository
 
-```bash
-git clone YOUR_REPOSITORY_URL
+```powershell
+git clone https://github.com/avinash00134/rag_application.git
+
 cd rag_application
 ```
 
-### 2. Create a virtual environment
+### 2. Create a Virtual Environment
 
 ```powershell
 python -m venv .venv
+
 .\.venv\Scripts\Activate.ps1
 ```
 
-### 3. Install dependencies
+### 3. Install Dependencies
 
 ```powershell
 pip install -r requirements.txt
 ```
 
-### 4. Configure environment variables
+### 4. Configure Environment Variables
 
-Copy the example environment file:
+Create your environment file:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Update the `.env` file:
+Update `.env`:
 
 ```env
 SECRET_KEY=your-secret-key
+
 DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/rag
+
+TASKS_INLINE=false
 ```
 
 Generate a secure secret key:
@@ -157,101 +234,149 @@ Generate a secure secret key:
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-### 5. Start Docker services
+Use the generated value for `SECRET_KEY`.
+
+### 5. Start Redis and Other Services
+
+If using Docker Compose:
 
 ```powershell
 docker compose up -d
 ```
 
-### 6. Run database migrations
+Check running containers:
+
+```powershell
+docker compose ps
+```
+
+Make sure PostgreSQL and Redis are accessible before continuing.
+
+### 6. Run Database Migrations
 
 ```powershell
 alembic upgrade head
 ```
 
-### 7. Start the application
+### 7. Start the FastAPI Application
 
 ```powershell
 uvicorn app.main:app --reload
 ```
 
-The API will be available at:
+### 8. Start the Background Worker
 
-- API: http://127.0.0.1:8000
-- Swagger documentation: http://127.0.0.1:8000/docs
-- ReDoc: http://127.0.0.1:8000/redoc
+Open another PowerShell terminal, activate the virtual environment, and run:
 
-## Planned RAG Workflow
-
-The main goal of this project is to build the following document-to-answer pipeline:
-
-```text
-Document Upload
-      |
-      v
-File Validation
-      |
-      v
-Duplicate Detection
-      |
-      v
-Document Extraction / OCR
-      |
-      v
-Text Cleaning
-      |
-      v
-Chunking and Splitting
-      |
-      v
-Embedding Generation
-      |
-      v
-ChromaDB Storage
-      |
-      v
-User Query
-      |
-      v
-Query Processing
-      |
-      v
-Hybrid Retrieval
-      |
-      v
-Reranking
-      |
-      v
-Context Preparation
-      |
-      v
-LLM
-      |
-      v
-Answer with Sources
+```powershell
+arq app.workers.document_worker.WorkerSettings
 ```
 
-## Things Still to Implement
+If using inline processing, this worker is not required.
 
-There are a few things I haven't covered yet:
+---
 
-- Email delivery for password reset.
+## API Documentation
+
+Once the application is running, the API documentation is available at:
+
+- **Swagger UI:** http://127.0.0.1:8000/docs
+- **ReDoc:** http://127.0.0.1:8000/redoc
+
+The API currently covers authentication, user management, and document ingestion operations.
+
+---
+
+## Upcoming: Phase 3 – Preprocessing and Vector Storage
+
+The next phase focuses on preparing extracted documents for semantic search.
+
+The planned workflow:
+
+```text
+Extracted Document
+       |
+       v
+Text Cleaning
+       |
+       v
+Normalization
+       |
+       v
+Document Splitting
+       |
+       v
+Chunking Strategy
+       |
+       v
+Metadata Preparation
+       |
+       v
+Embedding Generation
+       |
+       v
+ChromaDB
+       |
+       v
+Persistent Vector Storage
+```
+
+This phase will cover:
+
+- Text cleaning and normalization.
+- Recursive character text splitting.
+- Token-based chunking.
+- Configurable chunk size and overlap.
+- Metadata preservation.
+- Embedding model integration.
+- Batch embedding generation.
+- Persistent ChromaDB storage.
+- Document-to-chunk relationship management.
+
+---
+
+## Current Limitations
+
+A few things are still pending:
+
+- Password reset email delivery.
 - Login rate limiting.
 - Additional PII redaction.
 - Prometheus metrics.
-- PostgreSQL integration testing.
-- Docker Compose integration testing.
+- OCR and all document parser integration tests.
+- Redis worker integration testing.
+- Recovery for documents left in `processing` if a worker crashes.
+- Upload progress tracking.
+- Chunk previews and indexing statistics.
+
+Upload progress tracking will be added with the frontend in Phase 8. Chunk previews and indexing statistics are planned for Phase 3.
 
 Password reset currently returns the reset token in the API response in development mode. This must not be exposed publicly.
 
+---
+
 ## Running Tests
+
+Run the test suite:
 
 ```powershell
 pytest -v
 ```
 
-## Project Status
+The current Phase 2 test suite has four passing tests using SQLite and inline processing.
 
-This is an ongoing project. I'm using it to build and test the complete RAG workflow, including the parts that are often treated separately, such as document extraction, chunking strategies, retrieval quality, and answer evaluation.
+PostgreSQL and Docker Compose integration testing is still ongoing.
 
-I'll update this README as each phase is completed.
+---
+
+## Development Notes
+
+I'm keeping development incremental rather than implementing the entire application in one step.
+
+Each phase adds a separate part of the application, with an emphasis on testing the functionality before moving forward.
+
+I'll continue updating the README as new modules are implemented.
+
+**Current Phase:** 2 – File Upload and Text Extraction  
+**Next Phase:** 3 – Preprocessing, Chunking, Embeddings and ChromaDB
+
