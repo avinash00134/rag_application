@@ -6,7 +6,7 @@ I'm developing it phase by phase, testing each module before moving to the next 
 
 **Repository:** https://github.com/avinash00134/rag_application
 
-**Current Progress:** Phase 5 of 9 completed.
+**Current Progress:** Phase 6 of 9 completed.
 
 ---
 
@@ -93,8 +93,8 @@ The application is divided into nine phases. Each phase implements a specific co
 | 3 | Preprocessing, chunking, embeddings and ChromaDB | Completed |
 | 4 | Retrieval, hybrid search, rank fusion and reranking | Completed |
 | 5 | Conversation memory and domain-specific prompts | Completed |
-| 6 | Prompt injection protection, PII masking and rate limiting | Next |
-| 7 | LLM integration and streaming responses | Pending |
+| 6 | Prompt injection protection, PII masking and rate limiting | Completed |
+| 7 | LLM integration and streaming responses | Next |
 | 8 | Frontend and remaining CRUD operations | Pending |
 | 9 | Testing, monitoring, Docker and deployment | Pending |
 
@@ -889,6 +889,7 @@ The API currently covers:
 - Domain-specific prompts.
 - Custom prompt templates.
 - Global prompt template management.
+- Security audit endpoint (administrator-only).
 
 ---
 
@@ -899,9 +900,12 @@ The application is being developed incrementally. The following areas still requ
 ### Authentication and Security
 
 - Password reset email delivery.
-- Login rate limiting.
-- Additional PII redaction.
-- Prompt injection protection.
+- Model-based input/output moderation.
+- More robust prompt-injection detection beyond pattern matching.
+- Reliable name and address detection requires the optional Presidio integration.
+- Uploaded files, extracted text, chunks, and vectors are still stored unmasked.
+- The AI-answer system-prompt leak check is not connected until Phase 7.
+- Rate limiting behind a reverse proxy depends on correct client-IP forwarding.
 
 Password reset currently returns the reset token in the API response in development mode. This must not be exposed publicly.
 
@@ -948,62 +952,132 @@ Upload progress tracking is planned for Phase 8.
 
 ---
 
-# Upcoming: Phase 6 – Prompt Injection Protection, PII Masking and Rate Limiting
+# Phase 6 – Prompt Injection Protection, PII Masking and Rate Limiting
 
-Phase 6 will focus on application security, prompt injection defense, sensitive information protection, and API abuse prevention.
+Phase 6 adds security controls to the RAG pipeline before the LLM response-generation layer is integrated.
 
-The objective is to strengthen the security of the RAG pipeline before integrating the LLM response-generation layer.
+The objective is to detect suspicious instructions, reduce exposure of personally identifiable information (PII), and protect API endpoints against excessive requests.
 
-### Planned Features
+### 1. Prompt Injection Protection
 
-- Prompt injection detection.
-- Malicious instruction detection in uploaded documents.
-- User query security validation.
-- Retrieved document content sanitization.
-- PII detection and masking.
-- Email address masking.
-- Phone number masking.
-- Sensitive information redaction.
-- Rate limiting for API endpoints.
-- Protection against excessive requests.
-- Secure prompt construction.
-- Input and output validation.
-- Security-focused automated tests.
+Implemented pattern-based prompt-injection checks for incoming chat messages and search queries.
 
-### Expected Workflow
+Features:
 
-```text
-         User Query
-              |
-              v
-      Input Validation
-              |
-              v
-   Prompt Injection Detection
-              |
-              v
-        PII Detection
-              |
-              v
-        PII Masking
-              |
-              v
-      Secure Query Processing
-              |
-              v
-       Phase 4 Retrieval
-              |
-              v
-   Retrieved Content Validation
-              |
-              v
-      Secure Context Preparation
-              |
-              v
-        Phase 7 LLM
+- Suspicious chat messages are blocked.
+- Suspicious search queries are blocked.
+- Suspected instructions are stripped from retrieved content.
+- Suspected instructions are stripped from conversation history text.
+- Security checks are applied before content is passed further through the pipeline.
+
+**Limitation:** Pattern-based detection is not a complete prompt-injection defense. It can be bypassed through rewording or other languages, and may also block harmless text.
+
+### 2. PII Detection and Masking
+
+Implemented pattern-based masking for common sensitive information.
+
+The masking layer covers:
+
+- Email addresses.
+- Phone numbers.
+- Aadhaar numbers.
+- PAN numbers.
+- Payment card numbers.
+- Bank details.
+
+Masking is applied to:
+
+- Saved chat messages.
+- Search results.
+- Text prepared for model input.
+- Text sent to OpenAI embeddings.
+
+**Important storage limitation:** Uploaded files, extracted document text, chunks, and vectors are not currently stored in masked form. Masking is applied when text is sent to external services or returned through search; it does not retroactively sanitize the stored document pipeline.
+
+### 3. Optional Name and Address Detection with Presidio
+
+Pattern matching does not reliably identify names and addresses. An optional Presidio-based detection setup can be installed:
+
+```powershell
+pip install presidio-analyzer
+python -m spacy download en_core_web_lg
+```
+
+Then enable it in `.env`:
+
+```env
+USE_PRESIDIO=true
+```
+
+**Testing note:** This optional Presidio configuration has not been tested as part of the Phase 6 test run.
+
+### 4. Rate Limiting
+
+Implemented per-IP rate limiting to reduce excessive API requests.
+
+When deployed behind a reverse proxy, the application must receive the correct client IP from the proxy. Otherwise, multiple users may appear to have the same IP address and share one rate limit.
+
+### 5. Security Logging and Audit Endpoint
+
+Implemented security logging that avoids recording message content.
+
+An administrator-only audit endpoint is available:
+
+```http
+GET /api/v1/security/audit
+```
+
+The endpoint is restricted to administrators.
+
+### 6. Phase 6 Testing
+
+Nineteen automated tests passed.
+
+| Test Area | Result |
+|---|---|
+| Prompt-injection checks for chat messages | Passed |
+| Prompt-injection checks for search queries | Passed |
+| Suspected instruction stripping | Passed |
+| PII masking | Passed |
+| Card-number masking regression case | Passed |
+| Rate limiting and security-related behavior | Passed |
+
+An earlier test run identified a case where a card number could slip through when it followed another number. The detection logic was corrected, and the regression case now passes.
+
+### 7. Phase 6 Limitations
+
+- Pattern-based prompt-injection detection can be bypassed by rewording or using another language.
+- Pattern matching can produce false positives and block harmless text.
+- Names and addresses are not reliably detected by the default pattern-based masking.
+- Optional Presidio integration has not been tested.
+- Uploaded files, extracted text, chunks, and vectors remain stored unmasked.
+- The system-prompt leak check in AI answers is implemented but is not connected until Phase 7.
+- Model-based input/output moderation has not been implemented.
+- Incorrect client IP forwarding behind a reverse proxy can cause users to share one rate limit.
+
+### 8. Database and Startup
+
+Phase 6 does not introduce database migrations.
+
+After extracting the Phase 6 update over the existing project, restart the FastAPI application:
+
+```powershell
+uvicorn app.main:app --reload
 ```
 
 ---
+
+# Upcoming: Phase 7 – LLM Integration and Streaming Responses
+
+Phase 7 will introduce the LLM service layer and connect the existing conversation and retrieval pipeline to answer generation.
+
+Planned provider support:
+
+- OpenAI.
+- Anthropic.
+- Gemini.
+
+The phase will also introduce streaming answers with citations, connecting retrieved context and conversation history to the selected LLM provider.
 
 # Running Tests
 
@@ -1021,9 +1095,10 @@ pytest -v
 | Phase 3 – Preprocessing and Vector Indexing | 12 |
 | Phase 4 – Retrieval and Reranking Pipeline | 14 |
 | Phase 5 – Conversation Memory and Prompts | 16 |
-| **Total reported across phases** | **46** |
+| Phase 6 – Security, PII Masking and Rate Limiting | 19 |
+| **Total reported across phases** | **65** |
 
-Note: These are phase-level test counts. They should not be interpreted as 46 unique tests in a single full-suite run unless verified.
+Note: These are phase-level test counts. They should not be interpreted as 65 unique tests in a single full-suite run unless verified.
 
 ### Testing Environment
 
@@ -1032,8 +1107,9 @@ Note: These are phase-level test counts. They should not be interpreted as 46 un
 - Offline dummy embedding provider for Phase 3 and Phase 4 tests.
 - Reranking disabled during Phase 4 tests.
 - SQLite for Phase 5 conversation and prompt management tests.
+- Phase 6 security and PII masking tests.
 
-PostgreSQL integration, real embedding models, cross-encoder reranking, and end-to-end LLM functionality still require validation.
+PostgreSQL integration, real embedding models, cross-encoder reranking, optional Presidio integration, and end-to-end LLM functionality still require validation.
 
 ---
 
@@ -1060,8 +1136,8 @@ The README will be updated as development progresses.
 
 ---
 
-**Current Phase:** 5 – Conversation Memory and Domain-Specific Prompts
+**Current Phase:** 6 – Prompt Injection Protection, PII Masking and Rate Limiting
 
-**Next Phase:** 6 – Prompt Injection Protection, PII Masking and Rate Limiting
+**Next Phase:** 7 – LLM Integration and Streaming Responses
 
 **Repository:** https://github.com/avinash00134/rag_application
