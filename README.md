@@ -6,7 +6,7 @@ I'm developing it phase by phase, testing each module before moving to the next 
 
 **Repository:** https://github.com/avinash00134/rag_application
 
-**Current Progress:** All 9 development phases have been implemented. Phase 9 testing and deployment validation are partially complete; see the testing notes and remaining gaps below.
+**Current Progress:** All 10 development phases have been implemented. Phase 10 adds separate retrieval and answer-quality evaluation; real-model and real-document evaluation, along with the earlier deployment validation gaps, remain outstanding.
 
 ---
 
@@ -31,7 +31,7 @@ I'm developing it phase by phase, testing each module before moving to the next 
 | Reranking | Cross-Encoder |
 | Conversation Management | Database-backed conversation history |
 | Prompt Management | Built-in and custom domain prompts |
-| Evaluation | Recall@K, Precision@K, MRR |
+| Evaluation | Hit rate, Precision@K, Recall@K, MRR, nDCG, context precision, faithfulness, correctness, answer relevance, citation and unanswerable-question checks |
 | LLM Integration | OpenAI, Anthropic, Gemini (official provider SDKs) |
 | Frontend | Next.js |
 | Testing | Pytest |
@@ -924,10 +924,12 @@ Password reset currently returns the reset token in the API response in developm
 - ChromaDB server integration testing.
 - Persistence verification across application restarts.
 
-### Retrieval
+### Retrieval and Evaluation
 
-- Real embedding-based retrieval quality evaluation.
-- Real cross-encoder reranking evaluation.
+- Run Phase 10 evaluation against a representative dataset built from the application’s own uploaded documents.
+- Validate retrieval metrics and compare hybrid, dense, and BM25 results on real documents.
+- Run faithfulness, correctness, answer-relevance, and unanswerable-question judging with a real LLM provider; current automated tests use a simulated judge.
+- Review LLM-judged results manually because scores can vary between runs.
 - BM25 currently loads all chunks belonging to a user for each search, which may affect performance on large collections.
 - Similarity threshold filtering currently applies only to dense results, not BM25 matches.
 - Large-scale retrieval performance and latency benchmarking.
@@ -945,7 +947,7 @@ Password reset currently returns the reset token in the API response in developm
 - Custom prompt-template editing screens (manage templates through `/api/v1/prompts` for now).
 - Production monitoring, alerting, and deployment hardening beyond the current `/metrics` endpoint and Docker Compose setup.
 
-The Phase 9 update adds a `/metrics` endpoint and Docker health checks. The Docker image build, container startup, and browser-based end-to-end flow have not yet been validated.
+Phase 9 adds a `/metrics` endpoint and Docker health checks, but the Docker image build, container startup, and browser-based end-to-end flow have not yet been validated. Phase 10 adds an evaluation runner, but it has not yet been run against the user’s real documents or a live LLM judge.
 
 ---
 
@@ -1347,6 +1349,82 @@ docker compose logs api worker
 
 Review the output before sharing it. Remove API keys, tokens, passwords, personal information, and other sensitive values from logs.
 
+
+# Phase 10 – Retrieval and Answer Evaluation
+
+Phase 10 adds a repeatable evaluation workflow that measures retriever quality separately from generated-answer quality. This separation helps identify whether a poor response is caused by retrieval, grounding, answer generation, citation handling, or failure to recognize an unanswerable question.
+
+### 1. Evaluation Coverage
+
+| Area | Metrics / checks | Evaluation method |
+|---|---|---|
+| Retriever quality | Hit rate, precision@K, recall@K, MRR, nDCG, context precision | Calculated and compared across hybrid, dense, and BM25 retrieval |
+| Grounded answers | Faithfulness: whether claims are supported by retrieved text | LLM judge |
+| Accuracy | Correctness against a reference answer and answer relevance | LLM judge |
+| Citations | Whether cited file and page references were actually retrieved | Calculated |
+| Unanswerable questions | Whether the system reports missing information rather than inventing an answer | LLM judge |
+
+### 2. Prepare the Evaluation Dataset
+
+The dataset is stored in `eval/dataset.jsonl`. Replace the sample records with questions based on your own uploaded documents. Each line is a separate JSON object. The `evidence` value should contain a short exact phrase copied from the source document. Use an empty array when the documents do not contain the answer.
+
+Example answerable question:
+
+```json
+{"question": "What is the notice period?", "evidence": ["notice period of 60 days"], "reference": "60 days"}
+```
+
+For an unanswerable question, use `"evidence": []` and provide a suitable reference indicating that the information is unavailable, following the dataset format expected by the evaluator.
+
+Start with approximately 20–30 representative questions. The two sample records are only examples and are not enough to draw meaningful conclusions about retrieval or answer quality.
+
+### 3. Run Evaluation
+
+Run these commands from the project root in the Python environment where the application dependencies are installed:
+
+Run the full evaluation, including LLM-judged answer checks:
+
+```powershell
+python -m scripts.evaluate --email you@example.com
+```
+
+Run retrieval-only evaluation without LLM judge calls:
+
+```powershell
+python -m scripts.evaluate --email you@example.com --retrieval-only
+```
+
+Set minimum score thresholds so the command fails when the configured limits are not met:
+
+```powershell
+python -m scripts.evaluate --email you@example.com --min-recall 0.8 --min-faithfulness 0.9
+```
+
+Each evaluation run saves a report under `eval/reports/`.
+
+If the application is running through Docker, run the evaluator inside the `api` container and make sure the evaluation dataset is available inside that container before starting the command.
+
+### 4. Interpreting Results
+
+- Low recall suggests a retrieval or chunking problem: inspect document extraction, chunk boundaries, embeddings, and retrieval configuration.
+- Good recall with low faithfulness suggests that relevant context is being retrieved, but the answer-generation prompt or model may not be grounding its response correctly.
+- LLM-judged scores can vary between runs. Inspect a sample of questions and answers manually rather than relying only on aggregate scores.
+- A blank score means the evaluator could not read the judge's response; investigate the corresponding report entry rather than treating it as a zero-quality answer.
+- Compare hybrid, dense, and BM25 results to understand which retrieval strategy performs better on the evaluation set.
+
+### 5. Phase 10 Testing and Validation
+
+The Phase 10 automated test run completed with 30 passing tests. The LLM judge was simulated during testing. The evaluation workflow has not yet been run with a real model provider or against the user's own documents, so these tests verify the evaluation implementation rather than real-world RAG quality.
+
+| Validation | Result |
+|---|---|
+| Phase 10 automated tests | 30 passed |
+| LLM judge in automated tests | Simulated |
+| Evaluation against real uploaded documents | Not run / unverified |
+| Evaluation with a live LLM judge | Not run / unverified |
+| Representative 20–30 question dataset | User dataset still needs to be prepared |
+
+
 # Running Tests
 
 Run the automated test suite:
@@ -1367,9 +1445,10 @@ pytest -v
 | Phase 7 – LLM Integration and Streaming Responses | 20 |
 | Phase 8 – Frontend | Production build and type check passed (not a test-count metric) |
 | Phase 9 – Backend and operational additions | 29 (separate Phase 9 run) |
+| Phase 10 – Retrieval and answer evaluation | 30 (separate Phase 10 run; simulated LLM judge) |
 | **Total reported phase-level tests (Phases 2–7)** | **85** |
 
-Note: These are reported phase-level test counts. They should not be interpreted as unique tests in a single full-suite run unless verified. The 29 Phase 9 tests are reported as a separate run and may overlap earlier test coverage. Phase 8 build and type-check results are reported separately.
+Note: These are reported phase-level test counts. They should not be interpreted as unique tests in a single full-suite run unless verified. The 29 Phase 9 tests and 30 Phase 10 tests are reported as separate runs and may overlap earlier test coverage. Phase 8 build and type-check results are reported separately. The Phase 10 LLM judge was simulated; these results do not establish evaluation quality with a live model or real documents.
 
 ### Testing Environment
 
@@ -1382,8 +1461,9 @@ Note: These are reported phase-level test counts. They should not be interpreted
 - Phase 7 chat and streaming tests using a fake offline model.
 - Phase 8 frontend production build and type check.
 - Phase 9 backend test run (29 passed) and Docker Compose configuration parsing.
+- Phase 10 evaluation tests (30 passed) with a simulated LLM judge; no real-document or live-judge evaluation has been run.
 
-PostgreSQL integration, real embedding models, cross-encoder reranking, optional Presidio integration, live LLM provider integration, Docker image/container execution, OCR, and browser-based end-to-end flows still require validation.
+PostgreSQL integration, real embedding models, cross-encoder reranking, optional Presidio integration, live LLM provider integration, Docker image/container execution, OCR, browser-based end-to-end flows, and Phase 10 evaluation against real documents with a live LLM judge still require validation.
 
 ---
 
@@ -1410,8 +1490,8 @@ The README will be updated as development progresses.
 
 ---
 
-**Current Phase:** 9 – Testing, Monitoring, Docker and Deployment (implementation complete; validation gaps remain)
+**Current Phase:** 10 – Retrieval and Answer Evaluation (implementation complete; real-document and live-LLM evaluation pending)
 
-**Next Step:** End-to-end validation of Docker Compose, PostgreSQL, real model providers, OCR, and the frontend browser flow
+**Next Step:** Prepare a representative 20–30 question dataset from uploaded documents and run Phase 10 with a live LLM judge; continue the outstanding Docker, PostgreSQL, OCR, and frontend end-to-end validation
 
 **Repository:** https://github.com/avinash00134/rag_application
