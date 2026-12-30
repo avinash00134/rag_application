@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     access_minutes: int = 15
     refresh_days: int = 7
     log_dir: str = "logs"
+    storage_dir: str = "storage/uploads"
+    max_file_mb: int = 20
+    max_files: int = 10
+    redis_url: str = "redis://localhost:6379"
+    tasks_inline: bool = False  # true = process in the API process (no Redis)
 
 @lru_cache
 def get_settings() -> Settings:

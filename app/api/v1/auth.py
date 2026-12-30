@@ -1,3 +1,5 @@
+import shutil
+from pathlib import Path
 from fastapi import APIRouter, Depends
 from app.api.v1.deps import current_auth
 from app.core.config import get_settings
@@ -52,4 +54,6 @@ async def reset(body: Reset, s=Depends(service)):
 @router.delete("/me", status_code=204)
 async def delete_me(body: Confirm, auth=Depends(current_auth), s=Depends(service)):
     if not verify_password(auth[0].password_hash, body.password): raise AuthError()
+    uid = auth[0].id
     await s.db.delete(auth[0]); await s.db.commit()
+    shutil.rmtree(Path(get_settings().storage_dir) / uid, ignore_errors=True)

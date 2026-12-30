@@ -2,7 +2,7 @@ import logging, time, uuid
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
-from app.api.v1 import auth
+from app.api.v1 import auth, documents
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.logging import request_id, setup_logging
@@ -11,6 +11,7 @@ from app.database import get_engine
 setup_logging(get_settings().log_dir)
 app = FastAPI(title="Multi-Document RAG", version="0.1.0")
 app.include_router(auth.router)
+app.include_router(documents.router)
 
 @app.middleware("http")
 async def observe(request: Request, call_next):
