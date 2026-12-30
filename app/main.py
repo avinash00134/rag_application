@@ -1,6 +1,7 @@
 import logging, time, uuid
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
+from app.core import metrics
 from sqlalchemy import text
 from app.api.v1 import auth, documents, indexing, retrieval, conversations, prompts, security, chat
 from app.core.config import get_settings
@@ -39,6 +40,7 @@ async def observe(request: Request, call_next):
         logging.getLogger("rag.api").error("unhandled", exc_info=True)
         response = JSONResponse({"error": "Internal server error", "request_id": rid}, 500)
     response.headers["X-Request-ID"] = rid
+    metrics.record(response.status_code, time.perf_counter() - start)
     logging.getLogger("rag.api").info("request", extra={"ctx": {"path": request.url.path, "status": response.status_code,
         "ms": round((time.perf_counter() - start) * 1000, 1)}})
     return response
@@ -46,6 +48,9 @@ async def observe(request: Request, call_next):
 @app.exception_handler(AppError)
 async def app_error(_: Request, e: AppError):
     return JSONResponse({"error": e.message, "request_id": request_id.get()}, e.status)
+
+@app.get("/metrics", response_class=PlainTextResponse)
+async def prometheus(): return metrics.render()
 
 @app.get("/health")
 @app.get("/health/live")
