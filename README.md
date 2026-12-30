@@ -1,75 +1,12 @@
 # RAG Application
 
-I'm building this project to develop a complete Retrieval-Augmented Generation (RAG) application, covering everything from document upload and text extraction to preprocessing, embeddings, vector search, retrieval, and LLM-based question answering.
+I'm building this project to develop a complete Retrieval-Augmented Generation (RAG) application, covering everything from document upload and text extraction to preprocessing, embeddings, vector search, hybrid retrieval, reranking, conversation memory, and LLM-based question answering.
 
-I'm developing it phase by phase, testing each module before moving to the next one. The goal is to keep the application modular, scalable, and maintainable while making it easier to extend with new features.
-
-**Repository:** https://github.com/avinash00134/rag_application
-
-**Current Progress:** Phase 3 of 9 completed.
-
-## Tech Stack
-
-- **Language:** Python 3.11+
-- **Backend:** FastAPI
-- **Database:** PostgreSQL
-- **ORM:** SQLAlchemy (Async)
-- **Migrations:** Alembic
-- **Authentication:** JWT, Argon2
-- **Validation:** Pydantic
-- **Background Tasks:** ARQ, Redis
-- **Document Processing:** Python document parsers, Tesseract OCR, LibreOffice
-- **Text Processing:** LangChain Text Splitters
-- **Embedding Models:** Hugging Face, OpenAI
-- **Vector Database:** ChromaDB
-- **LLM Framework:** LangChain (upcoming integration)
-- **Testing:** Pytest
-- **Containerization:** Docker, Docker Compose
-
-## Project Structure
-
-The application follows a modular architecture, separating API routes, business logic, database operations, document processing, and background workers.
-
-```text
-rag_application/
-│
-├── app/
-│   ├── api/
-│   │   ├── routes/
-│   │   └── dependencies/
-│   │
-│   ├── core/
-│   ├── models/
-│   ├── schemas/
-│   ├── services/
-│   ├── repositories/
-│   ├── workers/
-│   ├── database.py
-│   └── main.py
-│
-├── migrations/
-│   └── versions/
-│
-├── storage/
-│   └── chroma_db/
-│
-├── tests/
-├── .env.example
-├── alembic.ini
-├── docker-compose.yml
-├── requirements.txt
-└── README.md
-```
-
-# RAG Application
-
-I'm building this project to develop a complete Retrieval-Augmented Generation (RAG) application, covering everything from document upload and text extraction to preprocessing, embeddings, vector search, hybrid retrieval, reranking, and LLM-based question answering.
-
-I'm developing it phase by phase, testing each module before moving to the next one. The goal is to build a modular, maintainable, and extensible RAG architecture that follows practical backend and AI engineering principles.
+I'm developing it phase by phase, testing each module before moving to the next one. The goal is to build a modular, maintainable, secure, and extensible RAG architecture following practical backend and AI engineering principles.
 
 **Repository:** https://github.com/avinash00134/rag_application
 
-**Current Progress:** Phase 4 of 9 completed.
+**Current Progress:** Phase 5 of 9 completed.
 
 ---
 
@@ -92,6 +29,8 @@ I'm developing it phase by phase, testing each module before moving to the next 
 | Keyword Retrieval | BM25 |
 | Rank Fusion | Reciprocal Rank Fusion (RRF) |
 | Reranking | Cross-Encoder |
+| Conversation Memory | Database-backed conversation history |
+| Prompt Management | Built-in and custom domain prompts |
 | Evaluation | Recall@K, Precision@K, MRR |
 | LLM Framework | LangChain (upcoming integration) |
 | Testing | Pytest |
@@ -101,7 +40,7 @@ I'm developing it phase by phase, testing each module before moving to the next 
 
 ## Project Architecture
 
-The application follows a modular architecture, separating API routes, business logic, database operations, document processing, retrieval services, and background workers.
+The application follows a modular architecture, separating API routes, business logic, database operations, document processing, retrieval services, conversation management, and background workers.
 
 ```text
 rag_application/
@@ -128,6 +67,9 @@ rag_application/
 ├── migrations/
 │   └── versions/
 │
+├── scripts/
+│   └── make_admin.py
+│
 ├── storage/
 │   └── chroma_db/
 │
@@ -144,7 +86,7 @@ rag_application/
 
 ## Development Progress
 
-The application is divided into nine phases. Each phase implements a specific component of the complete RAG pipeline.
+The application is divided into nine phases, with each phase implementing a specific component of the complete RAG pipeline.
 
 | Phase | Description | Status |
 |---|---|---|
@@ -152,8 +94,8 @@ The application is divided into nine phases. Each phase implements a specific co
 | 2 | File upload and text extraction | Completed |
 | 3 | Preprocessing, chunking, embeddings and ChromaDB | Completed |
 | 4 | Retrieval, hybrid search, rank fusion and reranking | Completed |
-| 5 | Conversation memory and domain-specific prompts | Next |
-| 6 | Prompt injection protection and PII masking | Pending |
+| 5 | Conversation memory and domain-specific prompts | Completed |
+| 6 | Prompt injection protection, PII masking and rate limiting | Next |
 | 7 | LLM integration and streaming responses | Pending |
 | 8 | Frontend and remaining CRUD operations | Pending |
 | 9 | Testing, monitoring, Docker and deployment | Pending |
@@ -162,7 +104,7 @@ The application is divided into nine phases. Each phase implements a specific co
 
 # Phase 1 – Project Setup and Authentication
 
-The first phase focused on establishing the backend foundation and implementing secure user authentication.
+The first phase established the backend foundation and implemented secure user authentication.
 
 ### Implemented Features
 
@@ -204,8 +146,6 @@ Phase 2 introduced the document ingestion pipeline, allowing authenticated users
 
 ### Supported Document Formats
 
-The ingestion pipeline is designed to support:
-
 - PDF
 - DOCX
 - DOC
@@ -233,17 +173,10 @@ For local development without a separate worker:
 TASKS_INLINE=true
 ```
 
-This enables inline document processing.
-
 ### External Dependencies
 
-**Tesseract OCR**
-
-Used for extracting text from images and scanned PDFs.
-
-**LibreOffice**
-
-Used for processing legacy `.doc` files.
+- **Tesseract OCR:** Extracts text from images and scanned PDFs.
+- **LibreOffice:** Processes legacy DOC files.
 
 Both `tesseract` and `soffice` executables must be available in the system PATH.
 
@@ -282,7 +215,7 @@ Implemented:
 
 Implemented eight chunking strategies with automatic selection based on document type or per-document configuration.
 
-The pipeline supports:
+Supported strategies:
 
 - Recursive character splitting.
 - Character-based splitting.
@@ -381,13 +314,11 @@ POST /api/v1/documents/{id}/index
 
 ### 7. ChromaDB Configuration
 
-For local development, configure:
+For local development:
 
 ```env
 TASKS_INLINE=true
 ```
-
-Inline processing keeps document indexing within the API process.
 
 For separate ARQ worker processing, run a ChromaDB server:
 
@@ -415,7 +346,7 @@ Twelve automated tests passed.
 
 **Testing limitations:**
 
-- Real Hugging Face embedding models are not yet fully tested.
+- Real Hugging Face embedding models require further testing.
 - OpenAI embedding integration requires live configuration and testing.
 - PostgreSQL integration testing is pending.
 - ChromaDB server integration is pending.
@@ -429,9 +360,7 @@ The first indexing operation using a real Hugging Face model may take longer bec
 
 Phase 4 introduced the retrieval layer of the RAG application.
 
-It enables users to search indexed documents using dense vector search, keyword-based retrieval, and hybrid search.
-
-The objective is to retrieve relevant document chunks, improve ranking quality, reduce redundant context, and prepare information for downstream LLM processing.
+It allows users to search indexed documents using dense vector search, keyword-based retrieval, and hybrid search.
 
 ### 1. Search Strategies
 
@@ -454,8 +383,6 @@ Combines dense vector search and BM25 results to improve retrieval coverage.
 Implemented Reciprocal Rank Fusion to combine results from multiple retrieval strategies.
 
 RRF merges dense and sparse search rankings into a unified ranking without requiring their raw scores to be directly comparable.
-
-Retrieval workflow:
 
 ```text
           User Query
@@ -489,39 +416,15 @@ Features:
 - Similarity threshold filtering.
 - Optional reranking for faster development and testing.
 
-The cross-encoder evaluates query-document relevance and helps prioritize the most useful chunks.
-
 ### 4. Advanced Retrieval Features
 
-Implemented additional retrieval and context-selection capabilities.
-
-**MMR – Maximal Marginal Relevance**
-
-Reduces redundant results while maintaining relevance and diversity.
-
-**Query Expansion**
-
-Expands search queries to improve retrieval coverage.
-
-**Query Rewriting**
-
-Currently uses basic rule-based rewriting for follow-up questions.
-
-**Context Compression**
-
-Reduces unnecessary information in retrieved content.
-
-**Context Selection**
-
-Selects relevant document chunks for downstream LLM processing.
-
-**Token Budget**
-
-Controls the maximum context size returned by the retrieval pipeline.
-
-**Parent-Child Retrieval**
-
-Supports parent chunks for parent-child document structures.
+- **MMR:** Reduces redundant results while maintaining relevance and diversity.
+- **Query Expansion:** Expands search queries to improve retrieval coverage.
+- **Query Rewriting:** Basic rule-based rewriting for follow-up questions.
+- **Context Compression:** Reduces unnecessary information in retrieved content.
+- **Context Selection:** Selects relevant document chunks for downstream LLM processing.
+- **Token Budget:** Controls the maximum context size returned.
+- **Parent-Child Retrieval:** Supports parent chunks for parent-child document structures.
 
 ### 5. User-Level Document Isolation
 
@@ -536,8 +439,6 @@ Implemented:
 
 Every retrieval operation is restricted to documents belonging to the signed-in user.
 
-A user cannot retrieve document content belonging to another user.
-
 ### 6. Retrieval Evaluation Metrics
 
 Implemented retrieval evaluation functions.
@@ -548,11 +449,9 @@ Implemented retrieval evaluation functions.
 | Precision@K | Measures the proportion of relevant results in the top K |
 | MRR | Measures how highly the first relevant result is ranked |
 
-These metrics provide a foundation for evaluating retrieval performance as the application evolves.
+### 7. Retrieval API
 
-### 7. Retrieval API Endpoint
-
-The retrieval API is available under:
+Endpoint:
 
 `POST /api/v1/retrieval/search`
 
@@ -592,18 +491,176 @@ Fourteen automated tests passed.
 
 - Tests used an offline dummy embedding provider.
 - Cross-encoder reranking was disabled during testing.
-- Real embedding-based retrieval quality has not yet been evaluated.
-- Real cross-encoder reranking performance has not yet been verified.
+- Real embedding-based retrieval quality is not yet evaluated.
+- Real cross-encoder reranking performance is not yet verified.
 
 ### 9. Configuration
 
-To disable reranking during local development, add:
+To disable reranking during local development:
 
 ```env
 RERANKER_MODEL=none
 ```
 
-When reranking is enabled, the first search may download the configured cross-encoder model, increasing initial search latency.
+When enabled, the first search may download the configured reranker model, increasing initial search latency.
+
+---
+
+# Phase 5 – Conversation Memory and Domain-Specific Prompts
+
+Phase 5 introduces conversation management and contextual understanding across multiple interactions.
+
+This phase adds persistent conversation threads, message history management, token-aware context selection, conversation summarization, and configurable domain-specific prompts.
+
+The objective is to prepare the application to maintain conversational context and construct structured model inputs for future LLM integration.
+
+### 1. Conversation and Thread Management
+
+Implemented:
+
+- Multiple independent conversation threads.
+- Persistent conversation history.
+- Database-backed message storage.
+- Thread-level conversation management.
+- Separation of conversation histories.
+- User-level conversation isolation.
+
+Each conversation thread maintains its own independent message history.
+
+This allows users to maintain multiple conversations without mixing their contexts.
+
+### 2. Conversation History Management
+
+Implemented a token-aware conversation history management system.
+
+Features:
+
+- Sliding window of recent messages.
+- Configurable token budget.
+- Recent message selection.
+- Summarization of older conversation history.
+- Context preparation for downstream LLM processing.
+
+The history manager keeps recent messages within the configured token budget while preserving a shortened representation of older conversation history.
+
+**Current summarization behavior:** Older messages are currently represented using shortened copies of user questions. LLM-based summarization is planned for a later phase.
+
+### 3. Domain-Specific Prompt Management
+
+Implemented seven built-in domain prompts.
+
+Additional capabilities:
+
+- Built-in domain templates.
+- Custom domain creation.
+- User-defined prompt templates.
+- Admin-managed global templates.
+- Configurable prompt selection.
+- Domain-specific instruction management.
+
+Users can work with different prompt configurations depending on their application domain.
+
+### 4. Prompt Security Rules
+
+Implemented mandatory prompt rules that are added to every generated prompt.
+
+These include:
+
+- Citation requirements.
+- Uncertainty handling.
+- Security instructions.
+- Consistent system-level rules.
+
+Custom templates cannot remove these mandatory rules.
+
+This establishes a baseline prompt governance layer before implementing the dedicated prompt injection protection in Phase 6.
+
+### 5. Admin Management
+
+Implemented admin-related functionality for managing global prompt templates.
+
+To promote a registered user to admin:
+
+```powershell
+python -m scripts.make_admin you@example.com
+```
+
+Replace `you@example.com` with the email address of the registered account.
+
+Admin privileges allow authorized users to manage global prompt templates.
+
+### 6. Conversation Context Workflow
+
+```text
+          User Message
+               |
+               v
+       Conversation Thread
+               |
+               v
+      Retrieve Chat History
+               |
+               v
+      History Management
+               |
+         +-----+-----+
+         |           |
+         v           v
+    Recent Messages  Older Messages
+         |           |
+         |           v
+         |       Summarized History
+         |           |
+         +-----+-----+
+               |
+               v
+       Token Budget Check
+               |
+               v
+      Domain-Specific Prompt
+               |
+               v
+      Mandatory Security Rules
+               |
+               v
+       Prepared Model Input
+               |
+               v
+        Future LLM Integration
+```
+
+### 7. Phase 5 Testing
+
+Sixteen automated tests passed using SQLite.
+
+| Test Area | Result |
+|---|---|
+| Independent conversation threads | Passed |
+| Conversation separation | Passed |
+| Cross-user access protection | Passed |
+| Conversation history window | Passed |
+| Token budget handling | Passed |
+| Admin-only global prompts | Passed |
+
+**Testing limitations:**
+
+- PostgreSQL integration testing is pending.
+- The new database migration has not yet been verified against PostgreSQL.
+- Real LLM-based conversation summarization is not implemented.
+- LLM-generated answers are not available yet.
+
+### 8. Important Phase 5 Scope
+
+Phase 5 implements conversation persistence and model-input preparation. It does not yet generate AI answers.
+
+The following functionality is planned for Phase 7:
+
+- LLM integration.
+- Context-aware answer generation.
+- Streaming responses.
+- Final answer generation with document citations.
+
+The conversation history currently uses its own database-backed implementation rather than a LangGraph checkpointer.
 
 ---
 
@@ -660,7 +717,7 @@ TASKS_INLINE=true
 RERANKER_MODEL=none
 ```
 
-Configure embedding provider credentials and ChromaDB settings according to your environment and the project's configuration.
+Configure embedding provider credentials and ChromaDB settings according to your environment and project configuration.
 
 Generate a secure secret key:
 
@@ -678,17 +735,19 @@ If using Docker Compose:
 docker compose up -d
 ```
 
-Check running containers:
+Verify running containers:
 
 ```powershell
 docker compose ps
 ```
 
-Make sure PostgreSQL and Redis are accessible before continuing.
+Make sure PostgreSQL and Redis are accessible.
 
 For separate worker processing, configure and start ChromaDB as described in Phase 3.
 
 ## 6. Run Database Migrations
+
+Apply all database migrations, including the Phase 5 conversation and prompt-management migration:
 
 ```powershell
 alembic upgrade head
@@ -700,7 +759,19 @@ alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-## 8. Start Background Worker
+## 8. Create an Admin User
+
+First, register a normal user through the application.
+
+Then promote that account to admin:
+
+```powershell
+python -m scripts.make_admin you@example.com
+```
+
+Replace the email with the registered user's email address.
+
+## 9. Start Background Worker
 
 If using ARQ instead of inline processing, open another terminal, activate the virtual environment, and run:
 
@@ -721,17 +792,42 @@ Once the application is running, access the interactive API documentation:
 
 The API currently covers:
 
-- User authentication.
-- User management.
-- Document ingestion.
+### Authentication and User Management
+
+- User registration.
+- Login and token management.
+- User profile management.
+- Password management.
+- Account operations.
+
+### Document Management
+
+- Document upload.
 - Document processing.
-- Text preprocessing.
+- Text extraction.
 - Chunk preview and retrieval.
 - Vector indexing.
-- Dense search.
-- BM25 search.
+- Document statistics.
+
+### Retrieval
+
+- Dense vector search.
+- BM25 keyword search.
 - Hybrid retrieval.
+- Rank fusion.
+- Reranking.
 - Context selection.
+
+### Conversation and Prompt Management
+
+- Independent conversation threads.
+- Persistent conversation history.
+- Conversation context management.
+- Domain-specific prompts.
+- Custom prompt templates.
+- Admin-managed global templates.
+
+Refer to Swagger UI for the exact request schemas and available operations.
 
 ---
 
@@ -744,7 +840,7 @@ The application is being developed incrementally. The following areas still requ
 - Password reset email delivery.
 - Login rate limiting.
 - Additional PII redaction.
-- Prompt injection protection.
+- Dedicated prompt injection protection.
 
 Password reset currently returns the reset token in the API response in development mode. This must not be exposed publicly.
 
@@ -772,6 +868,13 @@ Password reset currently returns the reset token in the API response in developm
 - Query rewriting currently uses simple rules rather than an LLM.
 - Large-scale retrieval performance and latency benchmarking.
 
+### Conversation and Prompt Management
+
+- LLM-based summarization of older conversation history.
+- LLM-based follow-up question rewriting.
+- Integration of conversation memory with actual LLM answer generation.
+- PostgreSQL testing of the new Phase 5 migration.
+
 ### Frontend and Observability
 
 - Frontend implementation.
@@ -779,54 +882,54 @@ Password reset currently returns the reset token in the API response in developm
 - Prometheus metrics.
 - Monitoring and deployment configuration.
 
-Upload progress tracking is planned for Phase 8.
-
 ---
 
-# Upcoming: Phase 5 – Conversation Memory and Domain-Specific Prompts
+# Upcoming: Phase 6 – Prompt Injection Protection, PII Masking and Rate Limiting
 
-Phase 5 will introduce conversation management and contextual understanding across multiple interactions.
-
-The objective is to make the RAG application capable of maintaining conversation context, handling follow-up questions, and using domain-specific instructions.
+Phase 6 focuses on strengthening application security and protecting sensitive information throughout the RAG pipeline.
 
 ### Planned Features
 
-- Thread-based conversation management.
-- Persistent conversation history.
-- Message-level storage and retrieval.
-- Conversation context management.
-- Follow-up question handling.
-- Context-aware query rewriting.
-- Domain-specific system prompts.
-- Configurable prompt templates.
-- Conversation isolation between users.
-- Token-aware conversation history management.
+- Prompt injection detection.
+- Malicious instruction identification.
+- Document-level prompt injection protection.
+- User query validation.
+- PII detection and masking.
+- Sensitive information redaction.
+- Configurable PII masking policies.
+- Rate limiting.
+- Request throttling.
+- Security validation before LLM processing.
+- Protection against unauthorized information disclosure.
 
 ### Expected Workflow
 
 ```text
-       User Message
-            |
-            v
-    Conversation Thread
-            |
-            v
-    Retrieve Chat History
-            |
-            v
-    Context Management
-            |
-            v
-   Domain-Specific Prompts
-            |
-            v
-    Contextualized Query
-            |
-            v
-      Phase 4 Retrieval
-            |
-            v
-    Relevant Document Context
+           User Query
+                |
+                v
+        Input Validation
+                |
+                v
+      Prompt Injection Detection
+                |
+                v
+         PII Detection
+                |
+                v
+          PII Masking
+                |
+                v
+       Security Validation
+                |
+                v
+       Conversation Context
+                |
+                v
+        Retrieval Pipeline
+                |
+                v
+       Validated Model Input
 ```
 
 ---
@@ -839,22 +942,27 @@ Run the automated test suite:
 pytest -v
 ```
 
-### Current Test Results
+### Phase-Level Test Results
 
-| Phase | Tests Passed |
-|---|---:|
-| Phase 2 – Document Upload and Extraction | 4 |
-| Phase 3 – Preprocessing and Vector Indexing | 12 |
-| Phase 4 – Retrieval and Reranking Pipeline | 14 |
-| **Total reported across phases** | **30** |
+| Phase | Description | Tests Passed |
+|---|---|---:|
+| Phase 2 | Document Upload and Extraction | 4 |
+| Phase 3 | Preprocessing and Vector Indexing | 12 |
+| Phase 4 | Retrieval and Reranking Pipeline | 14 |
+| Phase 5 | Conversation Memory and Prompts | 16 |
+| **Total reported across phases** | | **46** |
 
-Note: These are phase-level test counts. They should not be interpreted as 30 unique tests in a single full-suite run unless verified.
+Note: These are phase-level test counts. They are not necessarily 46 unique tests in a single full-suite run.
 
-The Phase 3 tests used SQLite, local ChromaDB, and an offline dummy embedding provider.
+### Testing Environment
 
-The Phase 4 tests used an offline dummy embedder with reranking disabled.
+- SQLite for phase-level database testing.
+- Local ChromaDB for vector storage testing.
+- Offline dummy embeddings for testing.
+- Cross-encoder reranking disabled during Phase 4 tests.
+- SQLite for Phase 5 conversation and prompt-management tests.
 
-Real embedding models, cross-encoder reranking, PostgreSQL integration, and large-scale retrieval performance still require validation.
+PostgreSQL integration, real embedding models, real reranking, and end-to-end LLM answer generation require further validation.
 
 ---
 
@@ -870,6 +978,8 @@ Each phase introduces a separate component of the complete RAG pipeline, with an
 - Database consistency.
 - User-level data isolation.
 - Secure document retrieval.
+- Conversation context management.
+- Prompt governance.
 - Automated testing.
 - Maintainable code.
 - Scalable document processing.
@@ -879,8 +989,14 @@ The README will be updated as development progresses.
 
 ---
 
-**Current Phase:** 4 – Retrieval, Hybrid Search, Rank Fusion and Reranking
+## Project Status
 
-**Next Phase:** 5 – Conversation Memory and Domain-Specific Prompts
+**Current Phase:** 5 – Conversation Memory and Domain-Specific Prompts
+
+**Next Phase:** 6 – Prompt Injection Protection, PII Masking and Rate Limiting
+
+**Completed Phases:** 1, 2, 3, 4 and 5
+
+**Total Phases:** 9
 
 **Repository:** https://github.com/avinash00134/rag_application
