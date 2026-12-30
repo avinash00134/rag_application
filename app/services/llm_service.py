@@ -41,11 +41,11 @@ async def stream(messages: list[dict], usage: dict, max_tokens: int | None = Non
     log.info("llm_call", extra={"ctx": {"provider": s.llm_provider, "model": s.llm_model, **usage,
                                         "ms": round((time.perf_counter() - start) * 1000)}})
 
-async def complete(instruction: str, text: str) -> str | None:
+async def complete(instruction: str, text: str, max_tokens: int = 500) -> str | None:
     """Small helper call (rewrite, summary). None means: use the offline fallback."""
     if get_settings().llm_provider == "echo": return None
     messages = [{"role": "system", "content": instruction}, {"role": "user", "content": text}]
-    try: return "".join([t async for t in stream(messages, {}, 500)]).strip() or None
+    try: return "".join([t async for t in stream(messages, {}, max_tokens)]).strip() or None
     except Exception:
         log.error("llm_helper_failed", exc_info=True)
         return None
