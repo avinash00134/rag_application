@@ -1,6 +1,7 @@
 import hashlib, math
 from functools import lru_cache
 from app.core.config import get_settings
+from app.services.pii_service import mask
 
 @lru_cache
 def _model():
@@ -29,6 +30,7 @@ def model_version() -> str:
 
 def embed(texts: list[str]) -> list[list[float]]:
     """Same function for documents and queries, so the models always match."""
+    if get_settings().embedding_provider == "openai": texts = [mask(t) for t in texts]  # third party
     vectors = []
     for i in range(0, len(texts), 64): vectors += _model()(texts[i:i + 64])
     if len(vectors) != len(texts) or len({len(v) for v in vectors}) > 1:

@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     chroma_host: str | None = None
     chroma_port: int = 8001
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"  # "none" disables
+    pii_entities: str = "EMAIL,CREDIT_CARD,BANK_ACCOUNT,IFSC,AADHAAR,PAN,GOV_ID,PHONE"
+    use_presidio: bool = False
+    rate_limit_backend: str = "memory"  # memory | redis
+    rate_limit_auth: int = 10   # per minute per IP
+    rate_limit_api: int = 120
     log_dir: str = "logs"
     storage_dir: str = "storage/uploads"
     max_file_mb: int = 20

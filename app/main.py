@@ -2,11 +2,12 @@ import logging, time, uuid
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
-from app.api.v1 import auth, documents, indexing, retrieval, conversations, prompts
+from app.api.v1 import auth, documents, indexing, retrieval, conversations, prompts, security
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.logging import request_id, setup_logging
 from app.database import get_engine
+from app.services.security_service import allow
 
 setup_logging(get_settings().log_dir)
 app = FastAPI(title="Multi-Document RAG", version="0.1.0")
@@ -16,6 +17,18 @@ app.include_router(documents.router)
 app.include_router(retrieval.router)
 app.include_router(conversations.router)
 app.include_router(prompts.router)
+app.include_router(security.router)
+
+@app.middleware("http")
+async def rate_limit(request: Request, call_next):
+    s, path = get_settings(), request.url.path
+    if path.startswith("/api/"):
+        group = "auth" if path.startswith("/api/v1/auth/") else "api"
+        ip = request.client.host if request.client else "unknown"
+        if not await allow(f"{group}:{ip}", s.rate_limit_auth if group == "auth" else s.rate_limit_api):
+            logging.getLogger("rag.security").warning("rate_limited", extra={"ctx": {"path": path}})
+            return JSONResponse({"error": "Too many requests"}, 429, headers={"Retry-After": "60"})
+    return await call_next(request)
 
 @app.middleware("http")
 async def observe(request: Request, call_next):

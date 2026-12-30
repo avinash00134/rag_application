@@ -6,6 +6,8 @@ from app.core.exceptions import AppError
 from app.database import get_db
 from app.models.conversation import Conversation, Message, Thread
 from app.services.memory_service import add_message
+from app.services.pii_service import mask
+from app.services.security_service import check_input
 
 router = APIRouter(prefix="/api/v1/conversations", tags=["conversations"])
 
@@ -69,7 +71,7 @@ async def new_thread(o=Depends(owned)):
 @router.post("/{conversation_id}/messages", status_code=201)
 async def post_message(body: NewMessage, o=Depends(owned)):
     c, db = o; await thread_of(db, c, body.thread_id)
-    m = await add_message(db, body.thread_id, "user", body.content)  # other roles are server-only
+    m = await add_message(db, body.thread_id, "user", mask(check_input(body.content)))  # other roles are server-only
     return {"id": m.id}
 
 @router.get("/{conversation_id}/messages")

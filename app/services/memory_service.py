@@ -1,6 +1,7 @@
 from sqlalchemy import select
 from app.models.conversation import Message
 from app.services import prompt_service
+from app.services.security_service import clean_untrusted
 from app.services.chunking_service import count_tokens
 
 def summarise(previous: str, messages: list, limit=1500) -> str:
@@ -32,9 +33,9 @@ async def build_context(db, user_id: str, conversation, thread, question: str, c
     """LLM-ready messages. Call before saving the new question."""
     system = f"{await prompt_service.resolve(db, user_id, conversation.domain)}\n\n{prompt_service.RULES}"
     window = await load_window(db, thread)
-    docs = "\n\n".join(f"[{c['file_name']}, page {c['page'] or '-'}]\n{c['text']}" for c in chunks) or "(none)"
+    docs = "\n\n".join(f"[{c['file_name']}, page {c['page'] or '-'}]\n{clean_untrusted(c['text'])}" for c in chunks) or "(none)"
     docs = docs.replace("<", "&lt;")  # a document cannot close its own block
-    history = [{"role": m.role, "content": m.content} for m in window]
-    note = f"<earlier>\n{thread.summary.replace('<', '&lt;')}\n</earlier>\n" if thread.summary else ""
+    history = [{"role": m.role, "content": clean_untrusted(m.content)} for m in window]
+    note = f"<earlier>\n{clean_untrusted(thread.summary).replace('<', '&lt;')}\n</earlier>\n" if thread.summary else ""
     return [{"role": "system", "content": system}, *history,
-            {"role": "user", "content": f"{note}<DOCUMENTS>\n{docs}\n</DOCUMENTS>\n\nQuestion: {question}"}]
+            {"role": "user", "content": f"{note}<DOCUMENTS>\n{docs}\n</DOCUMENTS>\n\nQuestion: {clean_untrusted(question)}"}]

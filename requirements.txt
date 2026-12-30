@@ -27,3 +27,4 @@ langchain-text-splitters>=0.3
 tiktoken>=0.7
 sentence-transformers>=3
 openai>=1.40
+presidio-analyzer

@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from app.api.v1.deps import current_auth
 from app.database import get_db
 from app.services import retrieval_service
+from app.services.security_service import check_input, clean_untrusted
 
 router = APIRouter(prefix="/api/v1/retrieval", tags=["retrieval"])
 
@@ -21,4 +22,6 @@ class SearchOptions(BaseModel):
 
 @router.post("/search")
 async def search(body: SearchOptions, auth=Depends(current_auth), db=Depends(get_db)):
-    return {"results": await retrieval_service.search(db, auth[0].id, body)}
+    body.query = check_input(body.query)
+    results = await retrieval_service.search(db, auth[0].id, body)
+    return {"results": [{**r, "text": clean_untrusted(r["text"])} for r in results]}
