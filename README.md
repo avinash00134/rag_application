@@ -6,7 +6,7 @@ I'm developing it phase by phase, testing each module before moving to the next 
 
 **Repository:** https://github.com/avinash00134/rag_application
 
-**Current Progress:** Phase 6 of 9 completed.
+**Current Progress:** Phase 7 of 9 completed.
 
 ---
 
@@ -94,7 +94,7 @@ The application is divided into nine phases. Each phase implements a specific co
 | 4 | Retrieval, hybrid search, rank fusion and reranking | Completed |
 | 5 | Conversation memory and domain-specific prompts | Completed |
 | 6 | Prompt injection protection, PII masking and rate limiting | Completed |
-| 7 | LLM integration and streaming responses | Next |
+| 7 | LLM integration and streaming responses | Completed |
 | 8 | Frontend and remaining CRUD operations | Pending |
 | 9 | Testing, monitoring, Docker and deployment | Pending |
 
@@ -553,7 +553,7 @@ Phase 5 introduces conversation management and contextual prompt construction.
 
 This phase allows users to maintain multiple independent conversation threads, store conversation history in the database, manage historical context within a token budget, and configure domain-specific prompts.
 
-The objective is to prepare structured conversation context and model instructions for the LLM integration planned in Phase 7.
+The objective is to prepare structured conversation context and model instructions for the LLM integration implemented in Phase 7.
 
 ### 1. Conversation and Thread Management
 
@@ -734,12 +734,12 @@ It also keeps conversation management independent of the LLM orchestration layer
 
 Phase 5 prepares conversation history and structured model input. It does not generate AI answers.
 
-The following capabilities are planned for Phase 7:
+The following capabilities were implemented in Phase 7:
 
 - LLM integration.
 - Context-aware answer generation.
 - Streaming responses.
-- Actual AI-based conversation summarization.
+- LLM-based follow-up question rewriting and older-message summarization.
 
 The current conversation summary uses shortened copies of older user questions rather than LLM-generated summaries.
 
@@ -890,6 +890,7 @@ The API currently covers:
 - Custom prompt templates.
 - Global prompt template management.
 - Security audit endpoint (administrator-only).
+- Streaming chat, chat continuation and cancellation.
 
 ---
 
@@ -904,7 +905,6 @@ The application is being developed incrementally. The following areas still requ
 - More robust prompt-injection detection beyond pattern matching.
 - Reliable name and address detection requires the optional Presidio integration.
 - Uploaded files, extracted text, chunks, and vectors are still stored unmasked.
-- The AI-answer system-prompt leak check is not connected until Phase 7.
 - Rate limiting behind a reverse proxy depends on correct client-IP forwarding.
 
 Password reset currently returns the reset token in the API response in development mode. This must not be exposed publicly.
@@ -930,14 +930,12 @@ Password reset currently returns the reset token in the API response in developm
 - Real cross-encoder reranking evaluation.
 - BM25 currently loads all chunks belonging to a user for each search, which may affect performance on large collections.
 - Similarity threshold filtering currently applies only to dense results, not BM25 matches.
-- Query rewriting currently uses simple rules rather than an LLM.
 - Large-scale retrieval performance and latency benchmarking.
 
 ### Conversation Management
 
-- LLM-based conversation summarization.
-- Actual AI-generated answers.
-- LLM-powered follow-up question rewriting.
+- Real-provider integration and end-to-end conversation testing.
+- Validation of LLM-generated summaries and follow-up question rewrites for quality.
 - PostgreSQL migration and integration testing.
 - End-to-end conversation testing with a real LLM.
 
@@ -1051,7 +1049,7 @@ An earlier test run identified a case where a card number could slip through whe
 - Names and addresses are not reliably detected by the default pattern-based masking.
 - Optional Presidio integration has not been tested.
 - Uploaded files, extracted text, chunks, and vectors remain stored unmasked.
-- The system-prompt leak check in AI answers is implemented but is not connected until Phase 7.
+- System-prompt leak checks are applied to generated answers as they stream; this does not replace broader model-based moderation.
 - Model-based input/output moderation has not been implemented.
 - Incorrect client IP forwarding behind a reverse proxy can cause users to share one rate limit.
 
@@ -1067,17 +1065,109 @@ uvicorn app.main:app --reload
 
 ---
 
-# Upcoming: Phase 7 – LLM Integration and Streaming Responses
+# Phase 7 – LLM Integration and Streaming Responses
 
-Phase 7 will introduce the LLM service layer and connect the existing conversation and retrieval pipeline to answer generation.
+Phase 7 connects the existing retrieval, conversation, prompt-management, and security layers to an LLM provider. It introduces streaming chat responses and persists completed answers and token usage.
 
-Planned provider support:
+The implementation supports provider selection through environment configuration. OpenAI is the selected provider for this project; Anthropic and Gemini can also be selected when their credentials and supported model names are configured. Provider calls use the official provider SDKs rather than LangChain Runnables or LangGraph.
 
-- OpenAI.
-- Anthropic.
-- Gemini.
+### 1. LLM Provider Configuration
 
-The phase will also introduce streaming answers with citations, connecting retrieved context and conversation history to the selected LLM provider.
+Configure the provider and model in `.env`. For the selected OpenAI setup:
+
+```env
+LLM_PROVIDER=openai
+LLM_MODEL=gpt-5.4-mini
+LLM_API_KEY=your-openai-api-key
+```
+
+Use a model name supported by the selected provider. The implementation also accepts provider selection for Anthropic or Gemini, with the corresponding provider API key and model name. Keep API credentials in `.env` and do not commit them to source control.
+
+### 2. Streaming Chat
+
+Implemented streaming answers through Server-Sent Events (SSE). The stream can emit events for:
+
+- Processing status.
+- Citations and retrieved source information.
+- Token usage information.
+- Errors.
+- Completion (`done`).
+
+Text is emitted sentence by sentence rather than word by word. This allows output checks and PII masking to be applied before each sentence is sent to the client.
+
+### 3. Chat Management Endpoints
+
+Implemented endpoints for starting/streaming a chat, continuing a response, and cancelling an active generation. The streaming endpoint is:
+
+```http
+POST /api/v1/chat/stream
+```
+
+Example request body:
+
+```json
+{
+  "thread_id": "your-thread-id",
+  "message": "What is the refund window?",
+  "request_id": "q1"
+}
+```
+
+Create a conversation thread first and use its ID as `thread_id`. The `request_id` supports idempotency: repeating a request with the same ID returns the saved answer rather than creating a duplicate response.
+
+### 4. Conversation and Retrieval Integration
+
+The chat pipeline connects the earlier phases:
+
+- Phase 4 retrieval supplies relevant document passages.
+- Phase 5 conversation history and domain-specific prompts provide conversational context and instructions.
+- Phase 6 security checks validate inputs and sanitize content.
+- The configured LLM provider generates the answer.
+- Completed answers and token usage are saved.
+
+Phase 7 also adds LLM-based follow-up question rewriting and summarization of older conversation messages.
+
+### 5. Citations and Output Security
+
+Implemented citation events that identify the passages supplied to the model. PII checks and system-prompt leak checks are applied to generated answer text as it streams.
+
+**Citation limitation:** The citations identify passages included in the model context. They do not establish that the model actually relied on each passage or that every cited passage supports a particular sentence in the answer.
+
+### 6. Retry and Idempotency Behaviour
+
+A repeated `request_id` returns the previously saved answer rather than creating a duplicate answer. This provides request-level duplicate protection for chat generation.
+
+### 7. Phase 7 Testing
+
+Twenty automated tests passed using a fake offline model. These tests validate the application flow without making live calls to an LLM provider.
+
+**Important testing status:** No real OpenAI, Anthropic, or Gemini API call has been made as part of this test run. Configure a real provider key and perform a manual integration test before relying on provider-specific behaviour. Disconnect handling and cancellation in the middle of answer generation have not been tested.
+
+### 8. Phase 7 Limitations
+
+- Text is streamed sentence by sentence rather than word by word so that sensitive values can be masked before delivery.
+- Citations list the passages sent to the model, not only passages demonstrably used by the answer.
+- Cancellation and the one-answer-per-thread check work only with a single application server process; they are not coordinated across multiple workers or instances.
+- Provider integration uses official provider SDKs, not LangChain Runnables or LangGraph.
+- Live provider calls and disconnect/mid-answer cancellation behaviour still require integration testing.
+
+### 9. Install, Migrate and Start
+
+After extracting the Phase 7 update over the existing project, install dependencies, apply the database migration, and start FastAPI:
+
+```powershell
+pip install -r requirements.txt
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+The Phase 7 update includes database changes, so run the migration before starting the application.
+
+---
+
+# Upcoming: Phase 8 – Frontend and Remaining CRUD Operations
+
+Phase 8 will introduce the Next.js frontend and the remaining account and document management screens.
 
 # Running Tests
 
@@ -1096,7 +1186,8 @@ pytest -v
 | Phase 4 – Retrieval and Reranking Pipeline | 14 |
 | Phase 5 – Conversation Memory and Prompts | 16 |
 | Phase 6 – Security, PII Masking and Rate Limiting | 19 |
-| **Total reported across phases** | **65** |
+| Phase 7 – LLM Integration and Streaming Responses | 20 |
+| **Total reported across phases** | **85** |
 
 Note: These are phase-level test counts. They should not be interpreted as 65 unique tests in a single full-suite run unless verified.
 
@@ -1108,8 +1199,9 @@ Note: These are phase-level test counts. They should not be interpreted as 65 un
 - Reranking disabled during Phase 4 tests.
 - SQLite for Phase 5 conversation and prompt management tests.
 - Phase 6 security and PII masking tests.
+- Phase 7 chat and streaming tests using a fake offline model.
 
-PostgreSQL integration, real embedding models, cross-encoder reranking, optional Presidio integration, and end-to-end LLM functionality still require validation.
+PostgreSQL integration, real embedding models, cross-encoder reranking, optional Presidio integration, and live LLM provider integration still require validation.
 
 ---
 
@@ -1136,8 +1228,8 @@ The README will be updated as development progresses.
 
 ---
 
-**Current Phase:** 6 – Prompt Injection Protection, PII Masking and Rate Limiting
+**Current Phase:** 7 – LLM Integration and Streaming Responses
 
-**Next Phase:** 7 – LLM Integration and Streaming Responses
+**Next Phase:** 8 – Frontend and Remaining CRUD Operations
 
 **Repository:** https://github.com/avinash00134/rag_application
