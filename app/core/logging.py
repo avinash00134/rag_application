@@ -24,5 +24,5 @@ def setup_logging(log_dir: str) -> None:
     root.setLevel(logging.INFO)
     if root.handlers: return
     root.addHandler(handler("app.log")); root.addHandler(handler("errors.log", logging.ERROR))
-    for name in ("api", "auth", "security"):
+    for name in ("api", "auth", "security", "retrieval"):
         logging.getLogger(f"rag.{name}").addHandler(handler(f"{name}.log"))

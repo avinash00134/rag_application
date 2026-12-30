@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     chroma_persist_directory: str = "./storage/chroma_db"
     chroma_host: str | None = None
     chroma_port: int = 8001
+    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"  # "none" disables
     log_dir: str = "logs"
     storage_dir: str = "storage/uploads"
     max_file_mb: int = 20
