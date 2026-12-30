@@ -17,6 +17,8 @@ export default function Chat() {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const current = useRef("");
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages]);
   useEffect(() => {
     current.current = thread; setMessages([]);
     if (conv && thread) api<Msg[]>(`/conversations/${conv.id}/messages?thread_id=${thread}&limit=200`)
@@ -58,10 +60,10 @@ export default function Chat() {
     setBusy(false);
   }
   return (<div className="grid gap-4 md:grid-cols-[14rem_1fr]">
-    <aside><button onClick={() => create().catch(fail)}>New conversation</button>
+    <aside className="card h-fit"><button className="w-full" onClick={() => create().catch(fail)}>New conversation</button>
       {list.data?.map(c => <button key={c.id} className={`quiet block text-left ${c.id === conv?.id ? "font-bold" : ""}`} disabled={busy} onClick={() => open(c).catch(fail)}>{c.title}</button>)}
     </aside>
-    {!conv ? <p>Start a conversation or pick one. {status}</p> : <section>
+    {!conv ? <div className="card py-16 text-center"><p className="text-5xl" aria-hidden>💬</p><h1>Ask your documents</h1><p>Start a new conversation or pick one from the list. {status}</p></div> : <section>
       <div className="row">
         <select aria-label="Domain" value={conv.domain} onChange={e => change({ domain: e.target.value }).catch(fail)}>{[...new Set([...domains, conv.domain])].map(d => <option key={d}>{d}</option>)}</select>
         <select aria-label="Thread" value={thread} disabled={busy} onChange={e => setThread(e.target.value)}>{threads.map((t, i) => <option key={t} value={t}>Thread {i + 1}</option>)}</select>
@@ -70,10 +72,13 @@ export default function Chat() {
         <button className="quiet" disabled={busy} onClick={() => confirm("Clear all messages?") && api(`/conversations/${conv.id}/messages`, send("DELETE")).then(() => setMessages([])).catch(fail)}>Clear</button>
         <button className="quiet" disabled={busy} onClick={() => confirm("Delete conversation?") && api(`/conversations/${conv.id}`, send("DELETE")).then(() => { setConv(undefined); setThread(""); list.load(); }).catch(fail)}>Delete</button>
       </div>
-      {messages.map((m, i) => <div key={i} className="item">
-        {m.role === "user" ? <p className="font-semibold">{m.content}</p> : <div className="answer"><Markdown remarkPlugins={[remarkGfm]}>{m.content}</Markdown></div>}
+      {messages.length === 0 && <div className="row my-6">{["Summarise my documents", "What are the key dates?", "List the main obligations"].map(q =>
+        <button key={q} className="quiet card" onClick={() => setInput(q)}>{q}</button>)}</div>}
+      <div className="mt-4">{messages.map((m, i) => m.role === "user" ? <div key={i} className="mine">{m.content}</div> : <div key={i} className="card">
+        <div className="answer">{m.content ? <Markdown remarkPlugins={[remarkGfm]}>{m.content}</Markdown> : <span className="dots" aria-label="Writing" />}</div>
+        {m.content && <button className="quiet" onClick={() => navigator.clipboard.writeText(m.content).then(() => setStatus("Answer copied"))}>Copy answer</button>}
         <div className="row">{[...new Set(m.sources.map(s => `${s.file_name}${s.page ? `, page ${s.page}` : ""}`))].map(s => <span key={s} className="mark">{s}</span>)}</div>
-      </div>)}
+      </div>)}<div ref={end} /></div>
       <p role="status">{status}</p>
       <form onSubmit={ask} className="row mt-2"><input className="flex-1" value={input} onChange={e => setInput(e.target.value)} placeholder="Ask about your documents" />
         {busy ? <button type="button" onClick={() => api(`/chat/${thread}/cancel`, send("POST")).catch(fail)}>Stop</button> : <button>Send</button>}</form>

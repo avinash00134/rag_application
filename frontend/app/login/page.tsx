@@ -21,7 +21,15 @@ export default function Login() {
     } catch (err) { setNote((err as Error).message); }
   }
   const labels = { login: "Sign in", register: "Create account", forgot: "Send reset", reset: "Set new password" };
-  return (<form onSubmit={submit} className="mx-auto mt-16 flex max-w-sm flex-col gap-3">
+  return (<div className="grid min-h-[85vh] items-center gap-10 md:grid-cols-2">
+    <section><h1 className="!text-5xl">Ask your files. See where the answer came from.</h1>
+      <div className="card text-lg leading-loose" aria-hidden>
+        <p><span className="hl" style={{ "--d": ".4s" } as React.CSSProperties}>Upload contracts, reports and notes.</span></p>
+        <p><span className="hl" style={{ "--d": "1.2s" } as React.CSSProperties}>Ask a question in plain words.</span></p>
+        <p><span className="hl" style={{ "--d": "2s" } as React.CSSProperties}>Check the cited page yourself.</span></p>
+        <span className="mark">report.pdf, page 4</span>
+      </div></section>
+<form onSubmit={submit} className="card flex flex-col gap-3 !p-6">
     <h1>{labels[mode]}</h1>
     {mode === "register" && <input name="full_name" placeholder="Full name" required />}
     {mode !== "reset" && <input name="email" type="email" placeholder="Email" required />}
@@ -32,5 +40,5 @@ export default function Login() {
     <p role="status" className="break-all">{note}</p>
     <div className="row">{(["login", "register", "forgot"] as const).filter(m => m !== mode).map(m =>
       <button type="button" key={m} className="quiet" onClick={() => setMode(m)}>{m === "forgot" ? "Forgot password" : labels[m]}</button>)}</div>
-  </form>);
+  </form></div>);
 }
