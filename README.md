@@ -1,12 +1,12 @@
 # RAG Application
 
-I'm building this project to develop a complete Retrieval-Augmented Generation (RAG) application, covering everything from document upload and text extraction to embeddings, vector search, retrieval, and LLM-based question answering.
+I'm building this project to develop a complete Retrieval-Augmented Generation (RAG) application, covering everything from document upload and text extraction to preprocessing, embeddings, vector search, retrieval, and LLM-based question answering.
 
-I'm developing it phase by phase, testing each module before moving to the next one. The goal is to keep the application modular and make it easier to maintain and extend as new features are added.
+I'm developing it phase by phase, testing each module before moving to the next one. The goal is to keep the application modular, scalable, and maintainable while making it easier to extend with new features.
 
 **Repository:** https://github.com/avinash00134/rag_application
 
-**Current Progress:** Phase 2 of 9 completed.
+**Current Progress:** Phase 3 of 9 completed.
 
 ## Tech Stack
 
@@ -19,14 +19,16 @@ I'm developing it phase by phase, testing each module before moving to the next 
 - **Validation:** Pydantic
 - **Background Tasks:** ARQ, Redis
 - **Document Processing:** Python document parsers, Tesseract OCR, LibreOffice
-- **Vector Database:** ChromaDB (upcoming)
-- **LLM Framework:** LangChain (upcoming)
+- **Text Processing:** LangChain Text Splitters
+- **Embedding Models:** Hugging Face, OpenAI
+- **Vector Database:** ChromaDB
+- **LLM Framework:** LangChain (upcoming integration)
 - **Testing:** Pytest
 - **Containerization:** Docker, Docker Compose
 
 ## Project Structure
 
-The application follows a modular structure, keeping API routes, business logic, database operations, and background processing separate.
+The application follows a modular architecture, separating API routes, business logic, database operations, document processing, and background workers.
 
 ```text
 rag_application/
@@ -37,21 +39,19 @@ rag_application/
 │   │   └── dependencies/
 │   │
 │   ├── core/
-│   │   ├── config.py
-│   │   ├── security.py
-│   │   └── logging.py
-│   │
 │   ├── models/
 │   ├── schemas/
 │   ├── services/
 │   ├── repositories/
-│   │
 │   ├── workers/
 │   ├── database.py
 │   └── main.py
 │
 ├── migrations/
 │   └── versions/
+│
+├── storage/
+│   └── chroma_db/
 │
 ├── tests/
 ├── .env.example
@@ -63,14 +63,14 @@ rag_application/
 
 ## Development Progress
 
-The project is divided into nine phases. Each phase focuses on a specific part of the RAG pipeline.
+The application is divided into nine phases, with each phase implementing a specific part of the RAG pipeline.
 
 | Phase | Description | Status |
 |---|---|---|
 | 1 | Project setup, database and authentication | Completed |
 | 2 | File upload and text extraction | Completed |
-| 3 | Preprocessing, chunking, embeddings and ChromaDB | Next |
-| 4 | Retrieval, hybrid search and reranking | Pending |
+| 3 | Preprocessing, chunking, embeddings and ChromaDB | Completed |
+| 4 | Retrieval, hybrid search and reranking | Next |
 | 5 | Conversation memory and domain-specific prompts | Pending |
 | 6 | Prompt injection protection and PII masking | Pending |
 | 7 | LLM integration and streaming responses | Pending |
@@ -81,9 +81,7 @@ The project is divided into nine phases. Each phase focuses on a specific part o
 
 ## Phase 1 – Project Setup and Authentication
 
-The first phase focused on setting up the backend foundation and implementing user authentication.
-
-### Implemented
+Implemented:
 
 - FastAPI project structure.
 - Environment-based configuration using Pydantic Settings.
@@ -97,7 +95,7 @@ The first phase focused on setting up the backend foundation and implementing us
 - User profile management.
 - Password change and reset.
 - Account deletion.
-- Role-based authorization dependency.
+- Role-based authorization.
 - Centralized exception handling.
 - JSON logging with request IDs.
 - Health check endpoints.
@@ -106,24 +104,22 @@ The first phase focused on setting up the backend foundation and implementing us
 
 ## Phase 2 – File Upload and Text Extraction
 
-This phase adds the document ingestion functionality. Users can upload documents, validate files, detect duplicates, and extract their content.
+Implemented document ingestion functionality, allowing users to upload documents, validate files, detect duplicates, and extract document content.
 
-### Implemented
+### Implemented Features
 
 - Multi-file document upload.
-- File validation.
+- File type and size validation.
 - Duplicate file detection.
-- Document extraction.
+- Document text extraction.
 - JSON document extraction.
-- Background document processing using ARQ and Redis.
+- Background processing using ARQ and Redis.
 - Inline processing mode for development.
 - User-level document isolation.
 - Document deletion.
-- Document ownership checks.
+- Document ownership validation.
 
-### Supported Document Formats
-
-The ingestion pipeline is being developed to support different document formats, including:
+### Supported Formats
 
 - PDF
 - DOCX
@@ -131,49 +127,197 @@ The ingestion pipeline is being developed to support different document formats,
 - TXT
 - JSON
 - CSV
-- Images and scanned documents through OCR
-
-Some formats require additional system dependencies and have not yet been fully tested.
+- Images and scanned PDFs through OCR.
 
 ### Background Processing
 
-Document processing can run through an ARQ worker backed by Redis.
-
-Start the worker:
+Document processing supports ARQ workers backed by Redis.
 
 ```powershell
 arq app.workers.document_worker.WorkerSettings
 ```
 
-For local development without a background worker, add this to `.env`:
+For local development:
 
 ```env
 TASKS_INLINE=true
 ```
 
-This enables inline document processing.
+External dependencies:
 
-### External Dependencies
-
-Install the following tools for additional document formats:
-
-- **Tesseract OCR:** For extracting text from images and scanned PDFs.
-- **LibreOffice:** For handling legacy `.doc` files.
-
-Both `tesseract` and `soffice` executables must be available in your system PATH.
+- **Tesseract OCR:** Image and scanned PDF text extraction.
+- **LibreOffice:** Legacy DOC file processing.
 
 ### Phase 2 Testing
 
-Four automated tests currently pass using SQLite with inline processing.
+Four automated tests passed using SQLite and inline processing.
 
-| Test | Result |
+- JSON document extraction.
+- Duplicate and invalid file handling.
+- User-level document isolation.
+- Document deletion.
+
+OCR, additional document parsers, and Redis worker integration require further testing.
+
+---
+
+## Phase 3 – Preprocessing, Chunking, Embeddings and ChromaDB
+
+<badge color="success">Completed</badge>
+
+Phase 3 implements the document preprocessing and vector indexing pipeline. Extracted document content is cleaned, divided into manageable chunks, converted into embeddings, and stored in persistent ChromaDB storage.
+
+### 1. Text Cleaning and Preprocessing
+
+Implemented:
+
+- Text cleaning and normalization.
+- Removal of unnecessary whitespace and special characters.
+- Repeated page header and footer removal.
+- Preparation of extracted text for chunking.
+- Preservation of document metadata.
+
+### 2. Chunking Strategies
+
+Implemented eight chunking strategies with automatic selection based on document type or per-document configuration.
+
+The pipeline supports configurable chunk size and overlap.
+
+The chunking strategies cover:
+
+- Recursive character splitting.
+- Character-based splitting.
+- Token-based splitting.
+- Sentence-based splitting.
+- Paragraph-based splitting.
+- Markdown-aware splitting.
+- Document-structure-aware splitting.
+- Semantic chunking.
+
+### 3. Embedding Generation
+
+Implemented embedding provider support for:
+
+- Hugging Face embedding models.
+- OpenAI embedding models.
+
+Features:
+
+- Configurable embedding providers.
+- Batch embedding generation.
+- Offline dummy embedder for testing.
+- Conversion of document chunks into vector representations.
+
+### 4. ChromaDB Integration
+
+Implemented persistent vector storage using ChromaDB.
+
+Features:
+
+- Local persistent vector storage.
+- Document-to-chunk relationship management.
+- Metadata storage alongside embeddings.
+- Vector indexing.
+- User and document metadata association.
+
+Default local storage:
+
+```text
+storage/chroma_db/
+```
+
+### 5. Document Indexing Workflow
+
+The Phase 3 pipeline:
+
+```text
+Phase 2: Extracted Document
+          |
+          v
+    Text Cleaning
+          |
+          v
+   Normalization
+          |
+          v
+    Document Splitting
+          |
+          v
+    Chunking Strategy
+          |
+          v
+   Metadata Preparation
+          |
+          v
+   Embedding Generation
+          |
+          v
+       ChromaDB
+          |
+          v
+   Persistent Storage
+```
+
+### 6. New API Endpoints
+
+The following endpoints are available under `/api/v1/documents`:
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/{id}/chunks/preview` | Preview generated document chunks |
+| POST | `/{id}/index` | Process and index a document |
+| GET | `/{id}/chunks` | Retrieve document chunks |
+| GET | `/stats` | Retrieve indexing statistics |
+
+Existing documents uploaded during Phase 2 are not automatically indexed. Each document must be indexed using:
+
+```http
+POST /api/v1/documents/{id}/index
+```
+
+### 7. ChromaDB Configuration
+
+For local development, add the following to `.env`:
+
+```env
+TASKS_INLINE=true
+```
+
+Inline processing keeps document indexing within the API process, avoiding concurrent writes from a separate worker to the local ChromaDB storage.
+
+For separate ARQ worker processing, run a ChromaDB server:
+
+```powershell
+chroma run --path storage/chroma_db --port 8001
+```
+
+Configure both the API and worker to use:
+
+```env
+CHROMA_HOST=localhost
+```
+
+### 8. Phase 3 Testing
+
+Twelve automated tests passed.
+
+| Test Environment | Result |
 |---|---|
-| JSON document extraction | Passed |
-| Duplicate and invalid file handling | Passed |
-| User-level document isolation | Passed |
-| Document deletion | Passed |
+| SQLite | Passed |
+| Local ChromaDB | Passed |
+| Offline dummy embedding provider | Passed |
+| Preprocessing and chunking | Passed |
+| Indexing pipeline | Passed |
 
-OCR, other file parsers, and Redis background worker execution are still pending testing.
+**Testing limitations:**
+
+- Real Hugging Face embedding models are not yet tested.
+- OpenAI embedding integration requires live configuration and testing.
+- PostgreSQL integration testing is pending.
+- ChromaDB server integration is pending.
+- Persistence across application restarts is not yet verified.
+
+**Note:** The first indexing operation using a real Hugging Face model may take longer because the model needs to be downloaded locally.
 
 ---
 
@@ -185,10 +329,10 @@ OCR, other file parsers, and Redis background worker execution are still pending
 - PostgreSQL
 - Redis
 - Docker Desktop (optional)
-- Tesseract OCR (for image and scanned PDF processing)
-- LibreOffice (for legacy DOC files)
+- Tesseract OCR (optional, for images and scanned PDFs)
+- LibreOffice (optional, for legacy DOC files)
 
-### 1. Clone the Repository
+### 1. Clone Repository
 
 ```powershell
 git clone https://github.com/avinash00134/rag_application.git
@@ -196,7 +340,7 @@ git clone https://github.com/avinash00134/rag_application.git
 cd rag_application
 ```
 
-### 2. Create a Virtual Environment
+### 2. Create Virtual Environment
 
 ```powershell
 python -m venv .venv
@@ -212,20 +356,18 @@ pip install -r requirements.txt
 
 ### 4. Configure Environment Variables
 
-Create your environment file:
-
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Update `.env`:
+Configure the required environment variables:
 
 ```env
 SECRET_KEY=your-secret-key
 
 DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/rag
 
-TASKS_INLINE=false
+TASKS_INLINE=true
 ```
 
 Generate a secure secret key:
@@ -234,9 +376,9 @@ Generate a secure secret key:
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Use the generated value for `SECRET_KEY`.
+Configure embedding provider credentials and ChromaDB settings according to your environment and the project's configuration.
 
-### 5. Start Redis and Other Services
+### 5. Start Services
 
 If using Docker Compose:
 
@@ -244,13 +386,13 @@ If using Docker Compose:
 docker compose up -d
 ```
 
-Check running containers:
+Verify running services:
 
 ```powershell
 docker compose ps
 ```
 
-Make sure PostgreSQL and Redis are accessible before continuing.
+Make sure PostgreSQL and Redis are accessible.
 
 ### 6. Run Database Migrations
 
@@ -258,86 +400,82 @@ Make sure PostgreSQL and Redis are accessible before continuing.
 alembic upgrade head
 ```
 
-### 7. Start the FastAPI Application
+### 7. Start FastAPI
 
 ```powershell
 uvicorn app.main:app --reload
 ```
 
-### 8. Start the Background Worker
+### 8. Start Background Worker
 
-Open another PowerShell terminal, activate the virtual environment, and run:
+If using ARQ instead of inline processing, configure ChromaDB server access and start:
 
 ```powershell
 arq app.workers.document_worker.WorkerSettings
 ```
 
-If using inline processing, this worker is not required.
-
 ---
 
 ## API Documentation
 
-Once the application is running, the API documentation is available at:
+Once the application is running:
 
 - **Swagger UI:** http://127.0.0.1:8000/docs
 - **ReDoc:** http://127.0.0.1:8000/redoc
 
-The API currently covers authentication, user management, and document ingestion operations.
+The API currently covers authentication, user management, document ingestion, preprocessing, chunk preview, and vector indexing.
 
 ---
 
-## Upcoming: Phase 3 – Preprocessing and Vector Storage
+## Upcoming: Phase 4 – Retrieval, Hybrid Search and Reranking
 
-The next phase focuses on preparing extracted documents for semantic search.
+Phase 4 focuses on building the retrieval layer that allows the application to find relevant document chunks based on user queries.
 
-The planned workflow:
+Planned implementation:
+
+- Semantic vector search using ChromaDB.
+- Keyword-based retrieval using BM25.
+- Hybrid search combining dense and sparse retrieval.
+- Reciprocal Rank Fusion (RRF).
+- Cross-encoder reranking.
+- Configurable top-K retrieval.
+- Metadata-based filtering.
+- Document-level and user-level retrieval isolation.
+- Retrieval evaluation and relevance testing.
+
+Expected workflow:
 
 ```text
-Extracted Document
-       |
-       v
-Text Cleaning
-       |
-       v
-Normalization
-       |
-       v
-Document Splitting
-       |
-       v
-Chunking Strategy
-       |
-       v
-Metadata Preparation
-       |
-       v
-Embedding Generation
-       |
-       v
-ChromaDB
-       |
-       v
-Persistent Vector Storage
+          User Query
+               |
+               v
+       Query Processing
+               |
+        +------+------+
+        |             |
+        v             v
+   Vector Search   BM25 Search
+        |             |
+        +------+------+
+               |
+               v
+      Reciprocal Rank Fusion
+               |
+               v
+         Reranking
+               |
+               v
+      Relevant Document Chunks
+               |
+               v
+       Context Preparation
 ```
-
-This phase will cover:
-
-- Text cleaning and normalization.
-- Recursive character text splitting.
-- Token-based chunking.
-- Configurable chunk size and overlap.
-- Metadata preservation.
-- Embedding model integration.
-- Batch embedding generation.
-- Persistent ChromaDB storage.
-- Document-to-chunk relationship management.
 
 ---
 
 ## Current Limitations
 
-A few things are still pending:
+The following items still require implementation or additional testing:
 
 - Password reset email delivery.
 - Login rate limiting.
@@ -345,38 +483,53 @@ A few things are still pending:
 - Prometheus metrics.
 - OCR and all document parser integration tests.
 - Redis worker integration testing.
-- Recovery for documents left in `processing` if a worker crashes.
+- Recovery for documents left in `processing` after worker crashes.
 - Upload progress tracking.
-- Chunk previews and indexing statistics.
-
-Upload progress tracking will be added with the frontend in Phase 8. Chunk previews and indexing statistics are planned for Phase 3.
+- PostgreSQL integration testing.
+- Real embedding provider integration testing.
+- ChromaDB persistence verification across restarts.
+- ChromaDB server integration testing.
 
 Password reset currently returns the reset token in the API response in development mode. This must not be exposed publicly.
+
+Upload progress tracking is planned for Phase 8.
 
 ---
 
 ## Running Tests
 
-Run the test suite:
+Run the automated test suite:
 
 ```powershell
 pytest -v
 ```
 
-The current Phase 2 test suite has four passing tests using SQLite and inline processing.
+Current test results:
 
-PostgreSQL and Docker Compose integration testing is still ongoing.
+- Phase 2: 4 tests passed.
+- Phase 3: 12 tests passed.
+
+The Phase 3 tests use SQLite, local ChromaDB, and an offline dummy embedding provider.
 
 ---
 
-## Development Notes
+## Development Approach
 
-I'm keeping development incremental rather than implementing the entire application in one step.
+I'm building this application incrementally rather than implementing the entire RAG architecture at once.
 
-Each phase adds a separate part of the application, with an emphasis on testing the functionality before moving forward.
+Each phase introduces a separate set of features, with a focus on:
 
-I'll continue updating the README as new modules are implemented.
+- Modular architecture.
+- Separation of concerns.
+- Reusable services.
+- Database consistency.
+- User-level data isolation.
+- Automated testing.
+- Maintainable code.
+- Scalable document processing.
 
-**Current Phase:** 2 – File Upload and Text Extraction  
-**Next Phase:** 3 – Preprocessing, Chunking, Embeddings and ChromaDB
+The README will be updated as development progresses.
 
+**Current Phase:** 3 – Preprocessing, Chunking, Embeddings and ChromaDB
+
+**Next Phase:** 4 – Retrieval, Hybrid Search and Reranking
