@@ -2,7 +2,7 @@ import logging, time, uuid
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
-from app.api.v1 import auth, documents, indexing, retrieval, conversations, prompts, security
+from app.api.v1 import auth, documents, indexing, retrieval, conversations, prompts, security, chat
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.logging import request_id, setup_logging
@@ -18,6 +18,7 @@ app.include_router(retrieval.router)
 app.include_router(conversations.router)
 app.include_router(prompts.router)
 app.include_router(security.router)
+app.include_router(chat.router)
 
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):

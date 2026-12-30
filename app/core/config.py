@@ -21,6 +21,12 @@ class Settings(BaseSettings):
     rate_limit_backend: str = "memory"  # memory | redis
     rate_limit_auth: int = 10   # per minute per IP
     rate_limit_api: int = 120
+    llm_provider: str = "openai"  # openai | anthropic | gemini
+    llm_model: str = ""
+    llm_api_key: str | None = None
+    llm_temperature: float | None = None  # not sent unless set
+    llm_max_tokens: int = 1024
+    llm_timeout: int = 60
     log_dir: str = "logs"
     storage_dir: str = "storage/uploads"
     max_file_mb: int = 20

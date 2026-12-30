@@ -30,6 +30,9 @@ class Message(Base):
     tokens: Mapped[int]
     sources: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    request_id: Mapped[str | None] = mapped_column(String(64))
+    prompt_tokens: Mapped[int | None]
+    completion_tokens: Mapped[int | None]
 
 class Prompt(Base):
     __tablename__ = "prompts"
