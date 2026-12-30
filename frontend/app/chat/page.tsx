@@ -1,0 +1,82 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { api, raw, send, useData } from "@/lib/api";
+type Source = { file_name: string; page: number | null };
+type Msg = { role: string; content: string; sources: Source[] };
+type Conv = { id: string; title: string; domain: string };
+const domains = ["general", "healthcare", "legal", "finance", "real_estate", "education", "hospitality"];
+export default function Chat() {
+  const list = useData<Conv[]>("/conversations?limit=100");
+  const [conv, setConv] = useState<Conv>();
+  const [threads, setThreads] = useState<string[]>([]);
+  const [thread, setThread] = useState("");
+  const [messages, setMessages] = useState<Msg[]>([]);
+  const [input, setInput] = useState("");
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const current = useRef("");
+  useEffect(() => {
+    current.current = thread; setMessages([]);
+    if (conv && thread) api<Msg[]>(`/conversations/${conv.id}/messages?thread_id=${thread}&limit=200`)
+      .then(m => current.current === thread && setMessages(m)).catch(e => setStatus(e.message));
+  }, [conv?.id, thread]);
+  const fail = (e: Error) => setStatus(e.message);
+  async function open(c: Conv) {
+    const d = await api(`/conversations/${c.id}`); setConv(c); setThreads(d.thread_ids); setThread(d.thread_ids[0]);
+  }
+  async function create() { const c = await api("/conversations", send("POST", {})); list.load(); await open(c); }
+  async function change(body: object) {
+    const c = await api<Conv>(`/conversations/${conv!.id}`, send("PATCH", body)); setConv(c); list.load();
+  }
+  async function ask(e: React.FormEvent) {
+    e.preventDefault();
+    const question = input.trim(), id = thread;
+    if (!question || busy) return;
+    setInput(""); setBusy(true); setStatus("Searching your documents…");
+    setMessages(m => [...m, { role: "user", content: question, sources: [] }, { role: "assistant", content: "", sources: [] }]);
+    const update = (fn: (m: Msg) => Msg) => current.current === id && setMessages(all => [...all.slice(0, -1), fn(all[all.length - 1])]);
+    try {
+      const r = await raw("/chat/stream", send("POST", { thread_id: id, message: question, request_id: crypto.randomUUID() }));
+      const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const parts = (buffer + value).split("\n\n"); buffer = parts.pop()!;
+        for (const part of parts) {
+          const [head, body] = part.split("\n"), event = head.slice(7), data = JSON.parse(body.slice(6));
+          if (event === "token") update(m => ({ ...m, content: m.content + data.content }));
+          if (event === "citation") update(m => ({ ...m, sources: [...m.sources, data] }));
+          if (event === "status") setStatus(data.stage === "retrieval" ? "Searching your documents…" : "Writing…");
+          if (event === "error") setStatus(data.message);
+          if (event === "done") setStatus(s => data.status === "failed" ? s : data.status === "cancelled" ? "Stopped" : "");
+        }
+      }
+    } catch (err) { fail(err as Error); }
+    setBusy(false);
+  }
+  return (<div className="grid gap-4 md:grid-cols-[14rem_1fr]">
+    <aside><button onClick={() => create().catch(fail)}>New conversation</button>
+      {list.data?.map(c => <button key={c.id} className={`quiet block text-left ${c.id === conv?.id ? "font-bold" : ""}`} disabled={busy} onClick={() => open(c).catch(fail)}>{c.title}</button>)}
+    </aside>
+    {!conv ? <p>Start a conversation or pick one. {status}</p> : <section>
+      <div className="row">
+        <select aria-label="Domain" value={conv.domain} onChange={e => change({ domain: e.target.value }).catch(fail)}>{[...new Set([...domains, conv.domain])].map(d => <option key={d}>{d}</option>)}</select>
+        <select aria-label="Thread" value={thread} disabled={busy} onChange={e => setThread(e.target.value)}>{threads.map((t, i) => <option key={t} value={t}>Thread {i + 1}</option>)}</select>
+        <button className="quiet" disabled={busy} onClick={() => api(`/conversations/${conv.id}/threads`, send("POST")).then(t => { setThreads(x => [...x, t.thread_id]); setThread(t.thread_id); }).catch(fail)}>New thread</button>
+        <button className="quiet" onClick={() => { const title = prompt("Title", conv.title); if (title) change({ title }).catch(fail); }}>Rename</button>
+        <button className="quiet" disabled={busy} onClick={() => confirm("Clear all messages?") && api(`/conversations/${conv.id}/messages`, send("DELETE")).then(() => setMessages([])).catch(fail)}>Clear</button>
+        <button className="quiet" disabled={busy} onClick={() => confirm("Delete conversation?") && api(`/conversations/${conv.id}`, send("DELETE")).then(() => { setConv(undefined); setThread(""); list.load(); }).catch(fail)}>Delete</button>
+      </div>
+      {messages.map((m, i) => <div key={i} className="item">
+        {m.role === "user" ? <p className="font-semibold">{m.content}</p> : <div className="answer"><Markdown remarkPlugins={[remarkGfm]}>{m.content}</Markdown></div>}
+        <div className="row">{[...new Set(m.sources.map(s => `${s.file_name}${s.page ? `, page ${s.page}` : ""}`))].map(s => <span key={s} className="mark">{s}</span>)}</div>
+      </div>)}
+      <p role="status">{status}</p>
+      <form onSubmit={ask} className="row mt-2"><input className="flex-1" value={input} onChange={e => setInput(e.target.value)} placeholder="Ask about your documents" />
+        {busy ? <button type="button" onClick={() => api(`/chat/${thread}/cancel`, send("POST")).catch(fail)}>Stop</button> : <button>Send</button>}</form>
+    </section>}
+  </div>);
+}
