@@ -1,4 +1,4 @@
-import shutil
+import asyncio, shutil
 from pathlib import Path
 from fastapi import APIRouter, Depends
 from app.api.v1.deps import current_auth
@@ -8,6 +8,7 @@ from app.core.security import decode_token, verify_password
 from app.database import get_db
 from app.schemas.auth import *
 from app.services.auth_service import AuthService
+from app.services import vector_store_service
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 def service(db=Depends(get_db)) -> AuthService: return AuthService(db)
@@ -55,5 +56,6 @@ async def reset(body: Reset, s=Depends(service)):
 async def delete_me(body: Confirm, auth=Depends(current_auth), s=Depends(service)):
     if not verify_password(auth[0].password_hash, body.password): raise AuthError()
     uid = auth[0].id
+    await asyncio.to_thread(vector_store_service.delete, user_id=uid)
     await s.db.delete(auth[0]); await s.db.commit()
     shutil.rmtree(Path(get_settings().storage_dir) / uid, ignore_errors=True)

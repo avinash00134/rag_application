@@ -9,6 +9,7 @@ from app.database import get_engine
 from app.models.document import Document
 from app.models.user import new_id
 from app.services.extraction_service import PARSERS, extract
+from app.services.indexing_service import index
 
 log = logging.getLogger("rag.documents")
 MAGIC = {"pdf": [b"%PDF"], "png": [b"\x89PNG"], "jpg": [b"\xff\xd8\xff"], "jpeg": [b"\xff\xd8\xff"],
@@ -56,7 +57,10 @@ async def process(document_id: str) -> None:
         d = await db.get(Document, document_id)
         try:
             d.segments = await asyncio.to_thread(extract, path_for(d)); d.status = "extracted"
+            await db.commit()
+            await index(db, d); d.status = "indexed"
         except Exception as e:
-            log.error("extraction_failed", exc_info=True, extra={"ctx": {"document_id": d.id}})
+            await db.rollback(); await db.refresh(d)
+            log.error("processing_failed", exc_info=True, extra={"ctx": {"document_id": d.id}})
             d.status, d.error = "failed", (str(e) if type(e) is ValueError else "Could not read this document")[:500]
         await db.commit()

@@ -1,4 +1,4 @@
-import logging
+import asyncio, logging
 from datetime import datetime
 from arq import create_pool
 from arq.connections import RedisSettings
@@ -11,6 +11,7 @@ from app.core.exceptions import AppError, Conflict
 from app.database import get_db
 from app.models.document import Document
 from app.services import document_service as service
+from app.services import vector_store_service
 
 router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
 
@@ -94,5 +95,6 @@ async def reprocess(tasks: BackgroundTasks, o=Depends(owned)):
 @router.delete("/{document_id}", status_code=204)
 async def delete(o=Depends(owned)):
     d, db = o; path = service.path_for(d)
+    await asyncio.to_thread(vector_store_service.delete, document_id=d.id)
     await db.delete(d); await db.commit()
     path.unlink(missing_ok=True)

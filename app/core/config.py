@@ -9,6 +9,12 @@ class Settings(BaseSettings):
     database_url: str
     access_minutes: int = 15
     refresh_days: int = 7
+    embedding_provider: str = "huggingface"  # huggingface | openai
+    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    openai_api_key: str | None = None
+    chroma_persist_directory: str = "./storage/chroma_db"
+    chroma_host: str | None = None
+    chroma_port: int = 8001
     log_dir: str = "logs"
     storage_dir: str = "storage/uploads"
     max_file_mb: int = 20
