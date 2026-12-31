@@ -41,3 +41,10 @@ class Prompt(Base):
     domain: Mapped[str] = mapped_column(String(50))
     template: Mapped[str] = mapped_column(Text)
     is_default: Mapped[bool] = mapped_column(default=False)
+
+class PromptVersion(Base):
+    __tablename__ = "prompt_versions"
+    id: Mapped[int] = mapped_column(primary_key=True)  # also the ordering
+    prompt_id: Mapped[str] = parent("prompts.id")
+    template: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

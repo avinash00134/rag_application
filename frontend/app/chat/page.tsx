@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, raw, send, useData } from "@/lib/api";
-type Source = { file_name: string; page: number | null };
+type Source = { ref?: string; file_name: string; page: number | null };
 type Msg = { role: string; content: string; sources: Source[] };
 type Conv = { id: string; title: string; domain: string };
 const domains = ["general", "healthcare", "legal", "finance", "real_estate", "education", "hospitality"];
@@ -77,7 +77,7 @@ export default function Chat() {
       <div className="mt-4">{messages.map((m, i) => m.role === "user" ? <div key={i} className="mine">{m.content}</div> : <div key={i} className="card">
         <div className="answer">{m.content ? <Markdown remarkPlugins={[remarkGfm]}>{m.content}</Markdown> : <span className="dots" aria-label="Writing" />}</div>
         {m.content && <button className="quiet" onClick={() => navigator.clipboard.writeText(m.content).then(() => setStatus("Answer copied"))}>Copy answer</button>}
-        <div className="row">{[...new Set(m.sources.map(s => `${s.file_name}${s.page ? `, page ${s.page}` : ""}`))].map(s => <span key={s} className="mark">{s}</span>)}</div>
+        <div className="row">{[...new Set(m.sources.map(s => `${s.ref ? `${s.ref} · ` : ""}${s.file_name}${s.page ? `, page ${s.page}` : ""}`))].map(s => <span key={s} className="mark">{s}</span>)}</div>
       </div>)}<div ref={end} /></div>
       <p role="status">{status}</p>
       <form onSubmit={ask} className="row mt-2"><input className="flex-1" value={input} onChange={e => setInput(e.target.value)} placeholder="Ask about your documents" />

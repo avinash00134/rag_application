@@ -5,7 +5,7 @@ from app.api.v1.conversations import Missing
 from app.api.v1.deps import current_auth
 from app.core.exceptions import Forbidden
 from app.database import get_db
-from app.models.conversation import Prompt
+from app.models.conversation import Prompt, PromptVersion
 
 router = APIRouter(prefix="/api/v1/prompts", tags=["prompts"])
 
@@ -55,6 +55,8 @@ async def get_one(prompt_id: str, auth=Depends(current_auth), db=Depends(get_db)
 @router.patch("/{prompt_id}")
 async def change(prompt_id: str, body: Change, auth=Depends(current_auth), db=Depends(get_db)):
     p = await find(db, auth[0], prompt_id, write=True)
+    if body.template and body.template != p.template:
+        db.add(PromptVersion(prompt_id=p.id, template=p.template))
     for k, v in body.model_dump(exclude_none=True).items(): setattr(p, k, v)
     await single_default(db, p); await db.commit()
     return out(p, auth[0])
@@ -62,3 +64,19 @@ async def change(prompt_id: str, body: Change, auth=Depends(current_auth), db=De
 @router.delete("/{prompt_id}", status_code=204)
 async def remove(prompt_id: str, auth=Depends(current_auth), db=Depends(get_db)):
     await db.delete(await find(db, auth[0], prompt_id, write=True)); await db.commit()
+
+@router.get("/{prompt_id}/versions")
+async def versions(prompt_id: str, auth=Depends(current_auth), db=Depends(get_db)):
+    p = await find(db, auth[0], prompt_id, write=True)
+    q = select(PromptVersion).where(PromptVersion.prompt_id == p.id).order_by(PromptVersion.id.desc())
+    return [{"id": v.id, "template": v.template, "replaced_at": v.created_at} for v in (await db.scalars(q)).all()]
+
+@router.post("/{prompt_id}/versions/{version_id}/restore")
+async def restore(prompt_id: str, version_id: int, auth=Depends(current_auth), db=Depends(get_db)):
+    p = await find(db, auth[0], prompt_id, write=True)
+    v = await db.get(PromptVersion, version_id)
+    if not v or v.prompt_id != p.id: raise Missing()
+    db.add(PromptVersion(prompt_id=p.id, template=p.template))
+    p.template = v.template
+    await db.commit()
+    return out(p, auth[0])
