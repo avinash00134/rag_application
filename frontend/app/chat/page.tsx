@@ -53,7 +53,7 @@ export default function Chat() {
           if (event === "citation") update(m => ({ ...m, sources: [...m.sources, data] }));
           if (event === "status") setStatus(data.stage === "retrieval" ? "Searching your documents…" : "Writing…");
           if (event === "error") setStatus(data.message);
-          if (event === "done") setStatus(s => data.status === "failed" ? s : data.status === "cancelled" ? "Stopped" : "");
+          if (event === "done") setStatus(s => data.status === "failed" ? s : data.status === "cancelled" ? "Stopped" : (data.warnings ?? []).join(" "));
         }
       }
     } catch (err) { fail(err as Error); }

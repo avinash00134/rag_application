@@ -29,3 +29,4 @@ sentence-transformers>=3
 openai>=1.40
 anthropic>=0.40
 qdrant-client>=1.10
+langgraph>=0.2

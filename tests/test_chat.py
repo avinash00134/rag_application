@@ -3,7 +3,8 @@ from test_auth import c, head, user
 def test_stream_persists_once_and_is_private():
     a, b = user("c1@example.com"), user("c2@example.com")
     conv = c.post("/api/v1/conversations", headers=head(a), json={}).json()
-    body = {"thread_id": conv["thread_id"], "message": "Hello there", "request_id": "r1"}
+    c.post("/api/v1/documents/upload", headers=head(a), files={"file": ("h.txt", b"Hello, the refund window is thirty days.")})
+    body = {"thread_id": conv["thread_id"], "message": "Hello refund window", "request_id": "r1"}
     with c:  # one event loop across requests
         text = c.post("/api/v1/chat/stream", headers=head(a), json=body).text
         assert "event: token" in text and "[EMAIL_REDACTED]" in text and '"completed"' in text

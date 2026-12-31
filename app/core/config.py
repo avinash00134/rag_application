@@ -34,6 +34,13 @@ class Settings(BaseSettings):
     vector_store: str = "chroma"  # chroma | qdrant
     qdrant_url: str | None = None
     qdrant_path: str = "./storage/qdrant"
+    llm_small_model: str = ""      # rewrites, summaries, checks; empty = main model
+    fallback_provider: str = ""    # openai | anthropic | gemini
+    fallback_model: str = ""
+    fallback_api_key: str | None = None
+    response_cache_seconds: int = 600
+    whole_doc_tokens: int = 12000
+    verify_answers: bool = False   # extra model call that checks each answer
     log_dir: str = "logs"
     storage_dir: str = "storage/uploads"
     max_file_mb: int = 20

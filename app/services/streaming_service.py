@@ -5,7 +5,7 @@ from app.api.v1.retrieval import SearchOptions
 from app.core.exceptions import Conflict
 from app.database import get_engine
 from app.models.conversation import Message
-from app.services import llm_service, memory_service, retrieval_service
+from app.services import answer_service, llm_service, memory_service, rag_graph
 from app.services.pii_service import mask
 from app.services.security_service import check_input, clean_untrusted, guard_output
 
@@ -21,6 +21,7 @@ async def _existing(db, thread_id, request_id):
 
 async def _produce(user_id, conversation, thread, body, question, out: asyncio.Queue, stop: asyncio.Event):
     text, pending, sources, usage, status = "", "", [], {}, "completed"
+    warnings: list[str] = []
     try:
         async with async_sessionmaker(get_engine(), expire_on_commit=False)() as db:
             thread = await db.merge(thread)
@@ -38,7 +39,7 @@ async def _produce(user_id, conversation, thread, body, question, out: asyncio.Q
                 clean_untrusted("\n".join([*history, question])))
             options = SearchOptions(query=(standalone or question)[:2000], document_ids=body.document_ids,
                                     history=[] if standalone else history)
-            chunks = await retrieval_service.search(db, user_id, options)
+            chunks = await rag_graph.gather(db, user_id, options, question)
             messages = await memory_service.build_context(db, user_id, conversation, thread, question, chunks) \
                 if not prior.get("user") else None
             if messages is None:  # retry after a failure: question already stored, keep it out of history
@@ -48,8 +49,8 @@ async def _produce(user_id, conversation, thread, body, question, out: asyncio.Q
                 db.add(Message(thread_id=thread.id, role="user", content=question, tokens=len(question) // 4 + 1,
                                request_id=body.request_id))
                 await db.commit()
-            for c in chunks:
-                source = {k: c[k] for k in ("document_id", "file_name", "page", "chunk_id")}
+            for n, c in enumerate(chunks, 1):
+                source = {"ref": f"S{n}", **{k: c[k] for k in ("document_id", "file_name", "page", "chunk_id")}}
                 sources.append(source); out.put_nowait(sse("citation", source))
             out.put_nowait(sse("status", {"stage": "generating"}))
 
@@ -57,7 +58,7 @@ async def _produce(user_id, conversation, thread, body, question, out: asyncio.Q
                 nonlocal text
                 safe = guard_output(piece, messages[0]["content"])
                 text += safe; out.put_nowait(sse("token", {"content": safe}))
-            gen = llm_service.stream(messages, usage)
+            gen = answer_service.generate(messages, chunks, user_id, usage)
             try:
                 async for token in gen:
                     if stop.is_set(): status = "cancelled"; break
@@ -68,6 +69,8 @@ async def _produce(user_id, conversation, thread, body, question, out: asyncio.Q
             finally: await gen.aclose()
             if pending: release(pending)
             if not text and status == "completed": raise ValueError("Empty model response")
+            if status == "completed":
+                warnings = await answer_service.finish(messages, chunks, user_id, usage, text)
     except Exception as e:
         status = "failed"
         log.error("generation_failed", exc_info=True, extra={"ctx": {"thread_id": thread.id, "error": type(e).__name__}})
@@ -80,7 +83,7 @@ async def _produce(user_id, conversation, thread, body, question, out: asyncio.Q
                     request_id=body.request_id, prompt_tokens=usage.get("prompt"), completion_tokens=usage.get("completion"))
                 message_id = m.id
         active.pop(thread.id, None)
-        out.put_nowait(sse("done", {"status": status, "message_id": message_id}))
+        out.put_nowait(sse("done", {"status": status, "message_id": message_id, "warnings": warnings}))
         out.put_nowait(None)
 
 def start(user_id, conversation, thread, body):
