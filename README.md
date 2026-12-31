@@ -6,7 +6,7 @@ I'm developing it phase by phase, testing each module before moving to the next 
 
 **Repository:** https://github.com/avinash00134/rag_application
 
-**Current Progress:** All 10 development phases have been implemented. Phase 10 adds separate retrieval and answer-quality evaluation; real-model and real-document evaluation, along with the earlier deployment validation gaps, remain outstanding.
+**Current Progress:** All 10 development phases have been implemented. Two retrieval-quality upgrades are also complete: multilingual embeddings with separate query/document encoding (upgrade items 1–2), and multilingual reranking with a configurable relevance cut-off (upgrade item 4). The broader upgrade roadmap contains 42 items; 3 items are built and 39 remain. Real-model validation is still pending.
 
 ---
 
@@ -24,11 +24,11 @@ I'm developing it phase by phase, testing each module before moving to the next 
 | Background Tasks | ARQ, Redis |
 | Document Processing | Python document parsers, Tesseract OCR, LibreOffice |
 | Text Processing | LangChain Text Splitters |
-| Embeddings | Hugging Face, OpenAI |
+| Embeddings | Hugging Face models (default: BAAI/bge-m3), OpenAI |
 | Vector Database | ChromaDB |
 | Keyword Retrieval | BM25 |
 | Rank Fusion | Reciprocal Rank Fusion (RRF) |
-| Reranking | Cross-Encoder |
+| Reranking | Multilingual cross-encoder (default: BAAI/bge-reranker-v2-m3) |
 | Conversation Management | Database-backed conversation history |
 | Prompt Management | Built-in and custom domain prompts |
 | Evaluation | Hit rate, Precision@K, Recall@K, MRR, nDCG, context precision, faithfulness, correctness, answer relevance, citation and unanswerable-question checks |
@@ -85,7 +85,7 @@ rag_application/
 
 ## Development Progress
 
-The application is divided into nine phases. Each phase implements a specific component of the complete RAG pipeline.
+The application is divided into ten phases. Each phase implements a specific component of the complete RAG pipeline.
 
 | Phase | Description | Status |
 |---|---|---|
@@ -98,6 +98,7 @@ The application is divided into nine phases. Each phase implements a specific co
 | 7 | LLM integration and streaming responses | Completed |
 | 8 | Next.js frontend and remaining account/document screens | Completed |
 | 9 | Broader testing, monitoring, Docker and deployment | Implemented; validation pending |
+| 10 | Retrieval and answer-quality evaluation | Implemented; real-document/live-LLM validation pending |
 
 ---
 
@@ -245,15 +246,18 @@ Additional capabilities:
 
 Implemented embedding provider support for:
 
-- Hugging Face embedding models.
+- Hugging Face embedding models, with `BAAI/bge-m3` as the current default.
 - OpenAI embedding models.
 
 Features:
 
 - Configurable embedding providers.
+- Separate query and document encoding, with configurable prefixes for models that require them.
 - Batch embedding generation.
 - Offline dummy embedder for testing.
 - Conversion of document chunks into vector representations.
+- Re-indexing support through `python -m scripts.reindex` when changing embedding models.
+- Cleanup of vectors from older model collections when a document or account is deleted.
 
 ### 4. ChromaDB Integration
 
@@ -426,11 +430,11 @@ Features:
 
 - Reranking retrieved candidates.
 - Cross-encoder relevance scoring.
-- Configurable reranker model.
-- Similarity threshold filtering.
+- Configurable reranker model; the current default is `BAAI/bge-reranker-v2-m3`.
+- Configurable relevance cut-off using `RERANK_MIN_SCORE` (upgrade default: `0.02`).
 - Optional reranking for faster development and testing.
 
-The cross-encoder evaluates query-document relevance and helps prioritize the most useful chunks.
+The cross-encoder evaluates query-document relevance and helps prioritize the most useful chunks. The cut-off is a tuning parameter, not a universal relevance boundary: lower it if relevant passages are being removed, or raise it if irrelevant passages remain.
 
 ### 4. Advanced Retrieval Features
 
@@ -919,13 +923,16 @@ Password reset currently returns the reset token in the API response in developm
 
 ### Embeddings and Vector Storage
 
-- Real embedding provider integration testing.
+- Validate retrieval quality and latency using the real `BAAI/bge-m3` model; the upgrade tests used a dummy embedder.
+- Benchmark CPU memory use, model download size, and encoding latency for `BAAI/bge-m3`.
 - PostgreSQL integration testing.
 - ChromaDB server integration testing.
 - Persistence verification across application restarts.
 
 ### Retrieval and Evaluation
 
+- Validate the `BAAI/bge-reranker-v2-m3` model and tune `RERANK_MIN_SCORE` against representative documents; upgrade tests used a fake reranker.
+- Run Phase 10 evaluation before and after the embedding and reranker upgrades, then compare Recall@K, MRR, and nDCG.
 - Run Phase 10 evaluation against a representative dataset built from the application’s own uploaded documents.
 - Validate retrieval metrics and compare hybrid, dense, and BM25 results on real documents.
 - Run faithfulness, correctness, answer-relevance, and unanswerable-question judging with a real LLM provider; current automated tests use a simulated judge.
@@ -1446,16 +1453,20 @@ pytest -v
 | Phase 8 – Frontend | Production build and type check passed (not a test-count metric) |
 | Phase 9 – Backend and operational additions | 29 (separate Phase 9 run) |
 | Phase 10 – Retrieval and answer evaluation | 30 (separate Phase 10 run; simulated LLM judge) |
+| Retrieval upgrade 1 – Multilingual embeddings | 32 (dummy embedder) |
+| Retrieval upgrade 2 – Multilingual reranker and relevance cut-off | 33 (fake reranker) |
 | **Total reported phase-level tests (Phases 2–7)** | **85** |
 
-Note: These are reported phase-level test counts. They should not be interpreted as unique tests in a single full-suite run unless verified. The 29 Phase 9 tests and 30 Phase 10 tests are reported as separate runs and may overlap earlier test coverage. Phase 8 build and type-check results are reported separately. The Phase 10 LLM judge was simulated; these results do not establish evaluation quality with a live model or real documents.
+Note: These are reported phase-level and upgrade-specific test counts. They should not be interpreted as unique tests in a single full-suite run unless verified; separate runs may overlap earlier coverage. Phase 8 build and type-check results are reported separately. Phase 10 used a simulated LLM judge. Retrieval upgrade 1 used a dummy embedder and upgrade 2 used a fake reranker; neither confirms real-model retrieval quality.
 
 ### Testing Environment
 
 - SQLite for database testing.
 - Local ChromaDB for vector storage.
 - Offline dummy embedding provider for Phase 3 and Phase 4 tests.
-- Reranking disabled during Phase 4 tests.
+- Retrieval upgrade 1 tests used a dummy embedder; the real `BAAI/bge-m3` model has not been run.
+- Retrieval upgrade 2 tests used a fake reranker; the real `BAAI/bge-reranker-v2-m3` model has not been run.
+- Reranking was disabled during the original Phase 4 tests.
 - SQLite for Phase 5 conversation and prompt management tests.
 - Phase 6 security and PII masking tests.
 - Phase 7 chat and streaming tests using a fake offline model.
@@ -1463,7 +1474,7 @@ Note: These are reported phase-level test counts. They should not be interpreted
 - Phase 9 backend test run (29 passed) and Docker Compose configuration parsing.
 - Phase 10 evaluation tests (30 passed) with a simulated LLM judge; no real-document or live-judge evaluation has been run.
 
-PostgreSQL integration, real embedding models, cross-encoder reranking, optional Presidio integration, live LLM provider integration, Docker image/container execution, OCR, browser-based end-to-end flows, and Phase 10 evaluation against real documents with a live LLM judge still require validation.
+PostgreSQL integration, real `BAAI/bge-m3` embeddings, real `BAAI/bge-reranker-v2-m3` reranking, optional Presidio integration, live LLM provider integration, Docker image/container execution, OCR, browser-based end-to-end flows, and Phase 10 evaluation against real documents with a live LLM judge still require validation.
 
 ---
 
@@ -1490,8 +1501,49 @@ The README will be updated as development progresses.
 
 ---
 
-**Current Phase:** 10 – Retrieval and Answer Evaluation (implementation complete; real-document and live-LLM evaluation pending)
+## Retrieval Quality Upgrade Roadmap
 
-**Next Step:** Prepare a representative 20–30 question dataset from uploaded documents and run Phase 10 with a live LLM judge; continue the outstanding Docker, PostgreSQL, OCR, and frontend end-to-end validation
+The follow-on retrieval roadmap contains 42 upgrade items. Work is being delivered incrementally so each change can be tested and measured independently.
+
+| Upgrade | Items | Status |
+|---|---:|---|
+| 1 – Multilingual long-context embeddings and separate query/document encoding | 1 and 2 | Implemented; real-model validation pending |
+| 2 – Multilingual reranker and relevance cut-off | 4 | Implemented; real-model validation pending |
+| Remaining roadmap | 39 items | Not yet implemented |
+
+**Upgrade 1 configuration** (default model):
+
+```env
+EMBEDDING_MODEL=BAAI/bge-m3
+```
+
+If an existing `.env` sets `EMBEDDING_MODEL`, update or remove that override. Re-index existing documents after changing the embedding model:
+
+```powershell
+python -m scripts.reindex
+```
+
+**Upgrade 2 configuration:**
+
+```env
+RERANKER_MODEL=BAAI/bge-reranker-v2-m3
+RERANK_MIN_SCORE=0.02
+```
+
+The reranker cut-off is an initial tuning value. Lower it if recall falls; raise it if low-relevance passages are still retained. Set it to `0` to disable cut-off filtering. No re-indexing is required for the reranker change. The first use may download a large model; CPU inference can increase latency.
+
+**Measure the changes:** run retrieval-only evaluation before and after each upgrade and compare `recall`, `mrr`, and `ndcg`. Use a representative dataset of roughly 20–30 questions; do not draw conclusions from the two sample rows.
+
+```powershell
+python -m scripts.evaluate --email you@example.com --retrieval-only
+```
+
+Upgrade 1 reported 32 passing tests with a dummy embedder. Upgrade 2 reported 33 passing tests with a fake reranker. Neither real model has yet been tested, so no retrieval improvement is claimed.
+
+---
+
+**Current Phase:** 10 – Retrieval and Answer Evaluation (implemented); retrieval upgrades 1 and 2 are packaged, with real-model validation pending.
+
+**Next Step:** Run the before/after retrieval evaluation using the real embedding and reranker models, record Recall@K, MRR, and nDCG, then proceed to upgrade 3 (items 13 and 15: skip generation when no relevant context is found and verify citations). Continue the outstanding Docker, PostgreSQL, OCR, and frontend end-to-end validation.
 
 **Repository:** https://github.com/avinash00134/rag_application
