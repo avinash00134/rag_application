@@ -1,4 +1,3 @@
-"""LangGraph routing: whole-document reading or search, with one retry when search finds nothing."""
 from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy import select

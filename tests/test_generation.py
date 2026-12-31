@@ -14,10 +14,8 @@ def test_warnings():
     assert len(run("bad [S9]", {"truncated": True})) == 2
 
 def test_fallback(monkeypatch):
-    async def call(provider, *args):
-        if provider == "openai": raise TimeoutError
+    async def call(model, *args):
+        if model == get_settings().llm_model: raise TimeoutError
         yield "from fallback"
     monkeypatch.setattr(llm_service, "_call", call)
-    monkeypatch.setattr(get_settings(), "llm_provider", "openai")
-    monkeypatch.setattr(get_settings(), "fallback_provider", "anthropic")
     assert asyncio.run(collect(llm_service.stream([], {}))) == "from fallback"

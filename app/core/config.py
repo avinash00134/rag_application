@@ -25,22 +25,26 @@ class Settings(BaseSettings):
     rate_limit_backend: str = "memory"  # memory | redis
     rate_limit_auth: int = 10   # per minute per IP
     rate_limit_api: int = 120
-    llm_provider: str = "openai"  # openai | anthropic | gemini
-    llm_model: str = ""
+    llm_provider: str = "openai"  # openai (echo is for tests)
+    llm_model: str = "gpt-6.2-sol"
     llm_api_key: str | None = None
     llm_temperature: float | None = None  # not sent unless set
-    llm_max_tokens: int = 1024
+    llm_max_tokens: int = 4000  # includes reasoning tokens
     llm_timeout: int = 60
     vector_store: str = "chroma"  # chroma | qdrant
     qdrant_url: str | None = None
     qdrant_path: str = "./storage/qdrant"
-    llm_small_model: str = ""      # rewrites, summaries, checks; empty = main model
-    fallback_provider: str = ""    # openai | anthropic | gemini
-    fallback_model: str = ""
-    fallback_api_key: str | None = None
+    llm_small_model: str = "gpt-6-luna"      # rewrites, summaries, checks; empty = main model
+    fallback_model: str = "gpt-6.1-terra"
     response_cache_seconds: int = 600
     whole_doc_tokens: int = 12000
     verify_answers: bool = False   # extra model call that checks each answer
+    ocr_languages: str = "eng"     # e.g. eng+hin
+    vision_enabled: bool = False   # sends images to OpenAI, unmasked
+    vision_model: str = "gpt-6.1-terra"
+    vision_max_images: int = 20
+    clamav_host: str = ""          # empty = no malware scan
+    clamav_port: int = 3310
     log_dir: str = "logs"
     storage_dir: str = "storage/uploads"
     max_file_mb: int = 20

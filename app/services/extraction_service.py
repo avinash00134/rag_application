@@ -1,5 +1,7 @@
 import io, json, shutil, subprocess, tempfile
 from pathlib import Path
+from app.core.config import get_settings
+from app.services import vision_service
 
 def seg(text, page=None, section=None):
     return {"page": page, "section": section, "text": text.strip()}
@@ -11,15 +13,46 @@ def decode(raw: bytes) -> str:
 
 def ocr(data: bytes) -> list[str]:
     import pytesseract
-    from PIL import Image, ImageSequence
+    from PIL import Image, ImageOps, ImageSequence
+    def prepare(frame):
+        img = ImageOps.autocontrast(ImageOps.exif_transpose(frame).convert("L"))
+        if img.width < 1500: img = img.resize((img.width * 2, img.height * 2))
+        return img
     with Image.open(io.BytesIO(data)) as img:
-        return [pytesseract.image_to_string(f.convert("RGB")) for f in ImageSequence.Iterator(img)]
+        return [pytesseract.image_to_string(prepare(f), lang=get_settings().ocr_languages) for f in ImageSequence.Iterator(img)]
 
 def pdf(p: Path):
+    """Text blocks in file order (keeps columns together), tables separately, optional image descriptions."""
     import fitz
+    out, described = [], 0
     with fitz.open(p) as doc:
-        return [seg(t if (t := page.get_text().strip()) else ocr(page.get_pixmap(dpi=200).tobytes("png"))[0], i)
-                for i, page in enumerate(doc, 1)]
+        for i, page in enumerate(doc, 1):
+            tables = page.find_tables().tables
+            boxes = [fitz.Rect(t.bbox) for t in tables]
+            text = "\n".join(b[4].strip() for b in page.get_text("blocks")
+                             if b[6] == 0 and not any(box.intersects(b[:4]) for box in boxes))
+            if not text.strip() and not tables:  # scanned page
+                text = ocr(page.get_pixmap(dpi=300).tobytes("png"))[0]
+            out.append(seg(text, i))
+            for t in tables:
+                grid = [[(c or "").replace("\n", " ") for c in r] for r in t.extract()]
+                columns = [c for c in zip(*grid) if any(c)]  # drop columns with no content
+                rows = (" | ".join(r) for r in zip(*columns))
+                out.append(seg("\n".join(rows), i, "table"))
+            for info in page.get_image_info(xrefs=True):
+                box = fitz.Rect(info["bbox"])
+                if described >= get_settings().vision_max_images or box.width < 150 or box.height < 100: continue
+                if note := vision_service.describe(page.get_pixmap(clip=box, dpi=150).tobytes("png")):
+                    out.append(seg(note, i, "figure")); described += 1
+    return out
+
+def image(p: Path):
+    out = [seg(t, i) for i, t in enumerate(ocr(p.read_bytes()), 1)]
+    from PIL import Image
+    buf = io.BytesIO()
+    with Image.open(p) as img: img.convert("RGB").save(buf, "PNG")
+    if note := vision_service.describe(buf.getvalue()): out.append(seg(note, 1, "figure"))
+    return out
 
 def docx(p: Path):
     from docx import Document
@@ -86,7 +119,7 @@ PARSERS = {
     "html": html, "md": markdown, "xml": xml,
     "txt": lambda p: [seg(decode(p.read_bytes()))],
     "json": lambda p: [seg("\n".join(flatten(json.loads(decode(p.read_bytes())))))],
-    **{e: lambda p: [seg(t, i) for i, t in enumerate(ocr(p.read_bytes()), 1)] for e in ("png", "jpg", "jpeg", "tiff")},
+    **{e: image for e in ("png", "jpg", "jpeg", "tiff")},
 }
 
 def extract(path: Path) -> list[dict]:

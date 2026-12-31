@@ -6,7 +6,7 @@ I'm developing it phase by phase, testing each module before moving to the next 
 
 **Repository:** https://github.com/avinash00134/rag_application
 
-**Current Progress:** All 10 core development phases have been implemented. Four follow-on upgrade packages are complete: multilingual embeddings with separate query/document encoding (items 1–2), multilingual reranking with a configurable relevance cut-off (item 4), prompting improvements (items 8–12), and generation improvements (items 13–19). The 42-item upgrade roadmap now has 15 implemented items and 27 remaining. Real-provider validation, generation-quality evaluation, and the frontend rebuild are still pending.
+**Current Progress:** All 10 core development phases have been implemented. Five follow-on upgrade packages are complete: multilingual embeddings with separate query/document encoding (items 1–2), multilingual reranking with a configurable relevance cut-off (item 4), prompting improvements (items 8–12), generation improvements (items 13–19), and document-processing improvements (roadmap Phase 4). The application is configured to use OpenAI for LLM generation; embeddings continue to run locally with BGE-M3. The 42-item upgrade roadmap has 15 numbered items implemented, plus the completed document-processing package. Real OpenAI, OCR, vision, and ClamAV validation remain pending.
 
 ---
 
@@ -32,7 +32,7 @@ I'm developing it phase by phase, testing each module before moving to the next 
 | Conversation Management | Database-backed conversation history |
 | Prompt Management | Built-in and custom domain prompts |
 | Evaluation | Hit rate, Precision@K, Recall@K, MRR, nDCG, context precision, faithfulness, correctness, answer relevance, citation and unanswerable-question checks |
-| LLM Integration | OpenAI, Anthropic, Gemini (official provider SDKs) |
+| LLM Integration | OpenAI (official OpenAI SDK) |
 | Frontend | Next.js |
 | Testing | Pytest |
 | Containerization | Docker, Docker Compose |
@@ -835,6 +835,120 @@ The package reported 40 passing tests on SQLite using a fake model. PostgreSQL w
 
 ---
 
+# Roadmap Phase 4 – Document Processing
+
+This follow-on package improves document extraction and processing. It is separate from the original core Phase 4, which covers retrieval, hybrid search, rank fusion, and reranking.
+
+**Package:** `rag_upgrade6_openai_documents.zip`
+
+Apply the earlier upgrade packages first, then extract this package over the existing project, replacing the changed files.
+
+### 1. OpenAI-Only LLM Configuration
+
+The application now uses OpenAI for LLM generation. Update the existing `.env` file; remove old Anthropic settings and any `FALLBACK_PROVIDER` or `FALLBACK_API_KEY` entries that could override the new configuration.
+
+```env
+LLM_PROVIDER=openai
+LLM_MODEL=gpt-6.2-sol
+LLM_SMALL_MODEL=gpt-6-luna
+FALLBACK_MODEL=gpt-6.1-terra
+LLM_API_KEY=your-openai-key
+LLM_MAX_TOKENS=4000
+```
+
+The model IDs above came from a third-party model list and have not been independently verified against OpenAI's official catalogue. Confirm that your API account has access to these model IDs before running the application. Embeddings continue to run locally with `BAAI/bge-m3`.
+
+### 2. PDF and Table Extraction
+
+- PDF tables are extracted separately.
+- Extracted text blocks are no longer re-sorted by page position.
+
+### 3. OCR Improvements
+
+- Images are cleaned and enlarged before OCR.
+- Additional OCR languages can be configured through `OCR_LANGUAGES`.
+- For Hindi OCR, install Tesseract's Hindi language data and set:
+
+```env
+OCR_LANGUAGES=eng+hin
+```
+
+The current Docker image includes English OCR data only.
+
+### 4. Image and Chart Understanding
+
+When `VISION_ENABLED=true`, OpenAI can describe supported images and charts during document processing.
+
+**Privacy warning:** Vision is disabled by default. Enabling it sends images to OpenAI without masking personal data. Review the documents and data-handling requirements before enabling this option.
+
+Known coverage limitations:
+
+- Images embedded in DOCX and PPTX files are not described.
+- Charts represented as vector graphics in PDFs are not described.
+
+### 5. Malware Scanning with ClamAV
+
+Uploads can be scanned with ClamAV when `CLAMAV_HOST` is configured.
+
+For a local, non-containerized API:
+
+```env
+CLAMAV_HOST=localhost
+```
+
+Start the scanner service:
+
+```powershell
+docker compose --profile scan up -d clamav
+```
+
+If the API itself runs inside Docker, use:
+
+```env
+CLAMAV_HOST=clamav
+```
+
+Uploads are refused while the scanner is unavailable, including during scanner startup. This is a fail-closed behaviour.
+
+### 6. Install and Start
+
+After extracting the package and updating `.env`, run:
+
+```powershell
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+No database migration is specified for this package.
+
+Reprocess existing documents if you want them to benefit from the updated extraction pipeline.
+
+### 7. Testing and Validation
+
+The package test run reported **44 passing tests**.
+
+| Validation | Result |
+|---|---|
+| Automated tests | 44 passed |
+| OpenAI calls | Simulated |
+| ClamAV scanner | Simulated |
+| Real OpenAI API call | Not run |
+| Real OCR execution | Not run |
+| Real ClamAV scan | Not run |
+
+The passing tests verify the implemented code paths under the test setup; they do not establish successful live integration with OpenAI, Tesseract OCR, or ClamAV.
+
+### 8. Known Limitations
+
+- Vision is off by default because images are sent to OpenAI without PII masking when enabled.
+- Images inside DOCX and PPTX files are not described.
+- Vector-graphic charts in PDFs are not described.
+- Hindi OCR requires the Tesseract Hindi language data; the current Docker image contains English only.
+- Real OpenAI, OCR, and ClamAV execution still require validation.
+- Existing documents must be reprocessed to use the updated extraction behaviour.
+
+---
+
 # Getting Started
 
 ## Requirements
@@ -1028,7 +1142,7 @@ Password reset currently returns the reset token in the API response in developm
 
 ### Conversation Management
 
-- Real-provider integration and end-to-end conversation testing.
+- Real OpenAI integration and end-to-end conversation testing.
 - Validation of LLM-generated summaries and follow-up question rewrites for quality.
 - PostgreSQL migration and integration testing.
 - End-to-end conversation testing with a real LLM.
@@ -1162,7 +1276,7 @@ uvicorn app.main:app --reload
 
 Phase 7 connects the existing retrieval, conversation, prompt-management, and security layers to an LLM provider. It introduces streaming chat responses and persists completed answers and token usage.
 
-The implementation supports provider selection through environment configuration. OpenAI is the selected provider for this project; Anthropic and Gemini can also be selected when their credentials and supported model names are configured. Provider calls use the official provider SDKs rather than LangChain Runnables or LangGraph.
+The application is configured to use OpenAI only for LLM generation. Provider calls use the official OpenAI SDK rather than LangChain Runnables or LangGraph. Embeddings continue to run locally using BGE-M3.
 
 ### 1. LLM Provider Configuration
 
@@ -1170,9 +1284,14 @@ Configure the provider and model in `.env`. For the selected OpenAI setup:
 
 ```env
 LLM_PROVIDER=openai
-LLM_MODEL=gpt-5.4-mini
+LLM_MODEL=gpt-6.2-sol
+LLM_SMALL_MODEL=gpt-6-luna
+FALLBACK_MODEL=gpt-6.1-terra
 LLM_API_KEY=your-openai-api-key
+LLM_MAX_TOKENS=4000
 ```
+
+These model names were taken from a third-party model list and have not been verified against OpenAI's official model catalogue or your account. Confirm that each model ID is available to your API account before using it. Remove any old `FALLBACK_PROVIDER` and `FALLBACK_API_KEY` entries so they do not override the OpenAI-only configuration.
 
 Use a model name supported by the selected provider. The implementation also accepts provider selection for Anthropic or Gemini, with the corresponding provider API key and model name. Keep API credentials in `.env` and do not commit them to source control.
 
@@ -1242,7 +1361,7 @@ Twenty automated tests passed using a fake offline model. These tests validate t
 - Citations list the passages sent to the model, not only passages demonstrably used by the answer.
 - Cancellation and the one-answer-per-thread check work only with a single application server process; they are not coordinated across multiple workers or instances.
 - Provider integration uses official provider SDKs, not LangChain Runnables or LangGraph.
-- Live provider calls and disconnect/mid-answer cancellation behaviour still require integration testing.
+- Live OpenAI calls and disconnect/mid-answer cancellation behaviour still require integration testing.
 
 ### 9. Install, Migrate and Start
 
@@ -1538,6 +1657,7 @@ pytest -v
 | Phase 8 – Frontend | Production build and type check passed (not a test-count metric) |
 | Phase 9 – Backend and operational additions | 29 (separate Phase 9 run) |
 | Phase 10 – Retrieval and answer evaluation | 30 (separate Phase 10 run; simulated LLM judge) |
+| Roadmap Phase 4 – Document processing | 44 (simulated OpenAI calls and scanner) |
 | Retrieval upgrade 1 – Multilingual embeddings | 32 (dummy embedder) |
 | Retrieval upgrade 2 – Multilingual reranker and relevance cut-off | 33 (fake reranker) |
 | Prompting upgrade – Roadmap Phase 2 (items 8–12) | 37 (SQLite and PostgreSQL; fake model) |
@@ -1560,6 +1680,7 @@ Note: These are reported phase-level and upgrade-specific test counts. They shou
 - Phase 8 frontend production build and type check.
 - Phase 9 backend test run (29 passed) and Docker Compose configuration parsing.
 - Phase 10 evaluation tests (30 passed) with a simulated LLM judge; no real-document or live-judge evaluation has been run.
+- Roadmap Phase 4 document-processing tests (44 passed); OpenAI calls and ClamAV were simulated, and no real OpenAI, OCR, vision, or ClamAV run was performed.
 - Prompting roadmap Phase 2 tests (37 passed) on SQLite and PostgreSQL with a fake model; frontend rebuild and live-model quality checks remain pending.
 - Generation roadmap Phase 3 tests (40 passed) on SQLite with a fake model; PostgreSQL was not rerun, the frontend was not rebuilt, and no real provider or fallback provider was called.
 
@@ -1633,8 +1754,8 @@ Upgrade 1 reported 32 passing tests with a dummy embedder. Upgrade 2 reported 33
 
 ---
 
-**Current Phase:** 10 – Retrieval and Answer Evaluation (implemented). Follow-on roadmap packages completed so far include embedding items 1–2, reranking item 4, prompting items 8–12, and generation items 13–19. Fifteen of the 42 upgrade items are implemented; 27 remain.
+**Current Phase:** Core Phases 1–10 are implemented. Follow-on roadmap Phases 1–4 are also implemented: embedding items 1–2, reranking item 4, prompting items 8–12, generation items 13–19, and the document-processing package. The 42-item numbered upgrade roadmap has 15 implemented items and 27 remaining.
 
-**Next Step:** Proceed to roadmap Phase 4 – Document Processing: improve PDF and table extraction, add OCR with image understanding, and implement malware scanning. Also validate the generation upgrade with real providers, test the fallback path, rebuild and check the frontend, and run the evaluation workflow against representative real documents.
+**Next Step:** Proceed to roadmap Phase 5. Before moving on, validate the OpenAI integration, OCR and ClamAV with real services, check vision processing with privacy safeguards, rebuild and test the frontend, and run the evaluation workflow against representative real documents.
 
 **Repository:** https://github.com/avinash00134/rag_application

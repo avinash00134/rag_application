@@ -23,3 +23,33 @@ async def resolve(db, user_id: str, domain: str) -> str:
                              or_(Prompt.owner_id == user_id, Prompt.owner_id.is_(None)))
     found = sorted((await db.scalars(q)).all(), key=lambda p: p.owner_id is None)
     return found[0].template if found else DOMAINS.get(domain, DOMAINS["general"])
+
+def detect_task(query: str) -> str:
+    query_lower = query.lower()
+
+    if any(word in query_lower for word in [
+        "summarize", "summary", "summarise", "overview"
+    ]):
+        return "summarization"
+
+    if any(word in query_lower for word in [
+        "compare", "comparison", "difference", "versus", "vs"
+    ]):
+        return "comparison"
+
+    if any(word in query_lower for word in [
+        "translate", "translation"
+    ]):
+        return "translation"
+
+    if any(word in query_lower for word in [
+        "extract", "list all", "find all"
+    ]):
+        return "information_extraction"
+
+    if any(word in query_lower for word in [
+        "explain", "what", "why", "how", "who", "when", "where"
+    ]):
+        return "question_answering"
+
+    return "general"

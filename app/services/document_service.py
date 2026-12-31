@@ -10,6 +10,7 @@ from app.models.document import Document
 from app.models.user import new_id
 from app.services.extraction_service import PARSERS, extract
 from app.services.indexing_service import index
+from app.services.malware_service import scan
 
 log = logging.getLogger("rag.documents")
 MAGIC = {"pdf": [b"%PDF"], "png": [b"\x89PNG"], "jpg": [b"\xff\xd8\xff"], "jpeg": [b"\xff\xd8\xff"],
@@ -37,6 +38,7 @@ def path_for(d: Document) -> Path:
 
 async def save(db, user_id: str, name: str, data: bytes) -> Document:
     ext = validate(name, data)
+    await asyncio.to_thread(scan, data)
     d = Document(id=new_id(), user_id=user_id, file_name=Path(name).name[-255:], file_type=ext,
                  size=len(data), sha256=hashlib.sha256(data).hexdigest())
     db.add(d)
