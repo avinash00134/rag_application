@@ -28,8 +28,7 @@ class Options(BaseModel):
 async def stats(auth=Depends(current_auth), db=Depends(get_db)):
     q = select(func.count(Chunk.id), func.coalesce(func.sum(Chunk.tokens), 0)).join(Document).where(Document.user_id == auth[0].id)
     chunks, tokens = (await db.execute(q)).one()
-    await asyncio.to_thread(store.client().heartbeat)
-    vectors = await asyncio.to_thread(lambda: len(store.collection().get(where={"user_id": auth[0].id}, include=[])["ids"]))
+    vectors = await asyncio.to_thread(store.count, auth[0].id)  # also proves the store is reachable
     return {"chunks": chunks, "tokens": tokens, "vectors": vectors, "healthy": True}
 
 @router.post("/{document_id}/chunks/preview")

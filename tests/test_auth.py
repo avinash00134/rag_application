@@ -1,6 +1,6 @@
 import os, tempfile
 d = tempfile.mkdtemp()
-os.environ.update(SECRET_KEY="t" * 40, DATABASE_URL=f"sqlite+aiosqlite:///{d}/t.db", LOG_DIR=d, ENVIRONMENT="development")
+os.environ.update(SECRET_KEY="t" * 40, DATABASE_URL=os.getenv("TEST_DATABASE_URL", f"sqlite+aiosqlite:///{d}/t.db"), LOG_DIR=d, ENVIRONMENT="development")
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient

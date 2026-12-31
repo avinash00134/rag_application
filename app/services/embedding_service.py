@@ -28,11 +28,16 @@ def model_version() -> str:
     s = get_settings()
     return f"{s.embedding_provider}:{s.embedding_model}"
 
-def embed(texts: list[str]) -> list[list[float]]:
-    """Same function for documents and queries, so the models always match."""
+def embed(texts: list[str], kind: str = "document") -> list[list[float]]:
+    s = get_settings()
+    prefix = s.embedding_query_prefix if kind == "query" else s.embedding_document_prefix
     if get_settings().embedding_provider == "openai": texts = [mask(t) for t in texts]  # third party
+    texts = [prefix + t for t in texts]
     vectors = []
     for i in range(0, len(texts), 64): vectors += _model()(texts[i:i + 64])
     if len(vectors) != len(texts) or len({len(v) for v in vectors}) > 1:
         raise ValueError("Embedding dimension or count mismatch")
     return vectors
+
+def indexed_text(title: str | None, section: str | None, text: str) -> str:
+    return "\n".join(filter(None, [" | ".join(filter(None, [title, section])), text]))

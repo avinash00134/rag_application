@@ -1,14 +1,14 @@
 import asyncio, logging, math, re, time
 from collections import Counter
 from functools import lru_cache
-from sqlalchemy import select
+from sqlalchemy import func, literal_column, select
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.models.chunk import Chunk
 from app.models.document import Document
 from app.services import vector_store_service as store
 from app.services.chunking_service import count_tokens
-from app.services.embedding_service import embed
+from app.services.embedding_service import embed, indexed_text
 
 log = logging.getLogger("rag.retrieval")
 STOP = set("a an and are as at be by for from how in is it of on or that the this to was what when where which who with".split())
@@ -54,12 +54,16 @@ def rewrite(query: str, history: list[str]) -> str:
 @lru_cache
 def _reranker():
     from sentence_transformers import CrossEncoder
-    return CrossEncoder(get_settings().reranker_model)
+    return CrossEncoder(get_settings().reranker_model, max_length=1024)
 
 def rerank(query: str, ids: list[str], rows: dict) -> list[str]:
-    if get_settings().reranker_model == "none" or not ids: return ids
-    scores = _reranker().predict([(query, rows[i][0].text) for i in ids])
-    return [i for _, i in sorted(zip(scores, ids), key=lambda x: -x[0])]
+    s = get_settings()
+    if s.reranker_model == "none" or not ids: return ids
+    scores = _reranker().predict([(query, indexed_text(None, getattr(rows[i][0], "section", None), rows[i][0].text)) for i in ids])
+    ranked = sorted(zip(scores, ids), key=lambda x: -x[0])
+    kept = [i for score, i in ranked if score >= s.rerank_min_score]
+    log.info("rerank", extra={"ctx": {"candidates": len(ids), "kept": len(kept), "top_score": round(float(ranked[0][0]), 4)}})
+    return kept
 
 def compress(query_vector, text: str, keep=5) -> str:
     sentences = [s for s in re.split(r"(?<=[.!?।])\s+", text) if s]
@@ -68,26 +72,31 @@ def compress(query_vector, text: str, keep=5) -> str:
     top = sorted(range(len(sentences)), key=lambda i: -dot(query_vector, vectors[i]))[:keep]
     return " ".join(sentences[i] for i in sorted(top))
 
-def _search(user_id, rows: dict, o) -> list[dict]:
-    query = rewrite(o.query, o.history)
-    vector = embed([query])[0]
-    where = {"user_id": user_id}
-    if o.document_ids: where = {"$and": [where, {"document_id": {"$in": o.document_ids}}]}
-    dense, sparse, vectors = [], [], {}
-    if o.mode != "bm25":
-        r = store.collection().query(query_embeddings=[vector], n_results=30, where=where, include=["distances", "embeddings"])
-        for i, distance, v in zip(r["ids"][0], r["distances"][0], r["embeddings"][0]):
-            if i in rows and 1 - distance >= o.threshold:  # rows = what SQL says this user owns
-                dense.append(i); vectors[i] = list(v)
-    if o.mode != "dense":
-        ids, corpus = list(rows), [tokenize(c.text) for c, _ in rows.values()]
-        terms = tokenize(query)
-        hits = bm25(terms, corpus)
-        if o.expand and hits:  # pseudo-relevance feedback
-            extra = Counter(t for h in hits[:3] for t in corpus[h] if t not in terms)
-            hits = bm25(terms + [t for t, _ in extra.most_common(5)], corpus)
-        sparse = [ids[h] for h in hits[:30]]
-    fused = rerank(query, rrf([dense, sparse])[:30], rows)
+async def keyword_search(db, allowed, query: str, expand: bool, limit=30) -> list[str]:
+    terms = tokenize(query)
+    if not terms: return []
+    if db.bind.dialect.name == "postgresql":
+        simple = literal_column("'simple'")
+        vector = func.to_tsvector(simple, func.coalesce(Chunk.section, literal_column("''"))
+                                  .op("||")(literal_column("' '")).op("||")(Chunk.text))
+        async def run(words):
+            q = func.to_tsquery(simple, " | ".join(words))
+            stmt = (select(Chunk.id).where(Chunk.document_id.in_(allowed), vector.op("@@")(q))
+                    .order_by(func.ts_rank_cd(vector, q).desc()).limit(limit))
+            return (await db.scalars(stmt)).all()
+    else:
+        data = (await db.execute(select(Chunk.id, Chunk.section, Chunk.text).where(Chunk.document_id.in_(allowed)))).all()
+        corpus = [tokenize(f"{s or ''} {text}") for _, s, text in data]
+        async def run(words): return [data[h][0] for h in bm25(words, corpus)[:limit]]
+    hits = await run(terms)
+    if expand and hits:  # pseudo-relevance feedback
+        texts = (await db.scalars(select(Chunk.text).where(Chunk.id.in_(hits[:3])))).all()
+        extra = Counter(w for x in texts for w in tokenize(x) if w not in terms)
+        hits = await run(terms + [w for w, _ in extra.most_common(5)])
+    return list(hits)
+
+def _rank(query, vector, dense, sparse, vectors, rows: dict, o) -> list[dict]:
+    fused = rerank(query, rrf([dense, sparse])[:get_settings().rerank_candidates], rows)
     if o.mmr and fused:
         missing = [i for i in fused if i not in vectors]
         if missing: vectors.update(zip(missing, embed([rows[i][0].text for i in missing])))
@@ -113,10 +122,20 @@ async def search(db, user_id: str, options) -> list[dict]:
     if options.document_ids:
         owned = owned.where(Document.id.in_(options.document_ids))
         if len((await db.scalars(owned)).all()) != len(set(options.document_ids)): raise UnknownDocument()
-    q = (select(Chunk, Document.file_name).join(Document)
-         .where(Document.id.in_(owned), Document.status == "indexed"))
+    allowed = owned.where(Document.status == "indexed")
+    query = rewrite(options.query, options.history)
+    dense, sparse = [], []
+    vector = (await asyncio.to_thread(embed, [query], "query"))[0]
+    if options.mode != "bm25":
+        found = await asyncio.to_thread(store.search, vector, user_id, options.document_ids)
+        dense = [(i, v) for i, similarity, v in found if similarity >= options.threshold]
+    if options.mode != "dense":
+        sparse = await keyword_search(db, allowed, query, options.expand)
+    q = (select(Chunk, Document.file_name).join(Document)  # ownership is re-checked here
+         .where(Chunk.id.in_([i for i, _ in dense] + sparse), Document.id.in_(allowed)))
     rows = {c.id: (c, name) for c, name in (await db.execute(q)).all()}
-    results = await asyncio.to_thread(_search, user_id, rows, options) if rows else []
+    results = await asyncio.to_thread(_rank, query, vector, [i for i, _ in dense if i in rows],
+                                      [i for i in sparse if i in rows], dict(dense), rows, options) if rows else []
     log.info("retrieval", extra={"ctx": {"user_id": user_id, "results": len(results),
                                          "ms": round((time.perf_counter() - start) * 1000, 1)}})
     return results

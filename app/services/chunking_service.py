@@ -23,10 +23,11 @@ def _semantic(text, size):
     sentences = [x for x in re.split(r"(?<=[.!?।])\s+|\n+", text) if x]
     if not sentences: return []
     vectors = embed(sentences)
+    sims = [sum(a * b for a, b in zip(x, y)) for x, y in zip(vectors, vectors[1:])]
+    cut = sorted(sims)[len(sims) // 4] if sims else 0  # break at this text's weakest 25% of links
     groups = [sentences[0]]
-    for prev, vec, s in zip(vectors, vectors[1:], sentences[1:]):
-        similar = sum(a * b for a, b in zip(prev, vec)) >= 0.5  # vectors are unit length
-        if similar and len(groups[-1]) + len(s) < size: groups[-1] += " " + s
+    for similarity, s in zip(sims, sentences[1:]):
+        if similarity > cut and len(groups[-1]) + len(s) < size: groups[-1] += " " + s
         else: groups.append(s)
     return [c for g in groups for c in _recursive(size, 0).split_text(g)]
 
