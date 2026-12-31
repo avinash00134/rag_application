@@ -6,7 +6,7 @@ I'm developing it phase by phase, testing each module before moving to the next 
 
 **Repository:** https://github.com/avinash00134/rag_application
 
-**Current Progress:** All 10 development phases have been implemented. Two retrieval-quality upgrades are also complete: multilingual embeddings with separate query/document encoding (upgrade items 1–2), and multilingual reranking with a configurable relevance cut-off (upgrade item 4). The broader upgrade roadmap contains 42 items; 3 items are built and 39 remain. Real-model validation is still pending.
+**Current Progress:** All 10 core development phases have been implemented. Three follow-on upgrade packages are also complete: multilingual embeddings with separate query/document encoding (items 1–2), multilingual reranking with a configurable relevance cut-off (item 4), and prompting improvements (items 8–12). The 42-item upgrade roadmap now has 8 implemented items and 34 remaining. Real-model quality validation and the frontend rebuild are still pending.
 
 ---
 
@@ -748,6 +748,48 @@ The following capabilities were implemented in Phase 7:
 
 The current conversation summary uses shortened copies of older user questions rather than LLM-generated summaries.
 
+
+### Prompting Upgrade – Roadmap Phase 2 (Items 8–12)
+
+This follow-on prompting package builds on the original conversation and prompt-management functionality described above. Apply the retrieval foundation package `rag_upgrade3_retrieval.zip` first, then extract `rag_upgrade4_prompting.zip` over the project and replace the existing files.
+
+**Implemented changes**
+
+- **Passage IDs:** Generated answers cite source passages using IDs such as `[S1]` and `[S2]`. The chat response identifies the corresponding file and page for each source ID.
+- **Few-shot examples:** Three short examples guide the model on citation formatting, handling information that is missing from the retrieved context, and reporting conflicting source information.
+- **Domain prompts:** More specific instructions are provided for all seven supported domains.
+- **Task prompts:** Separate instructions are selected for questions, summaries, and comparisons using keyword-based task detection.
+- **Prompt versioning:** Previous versions of custom prompts are saved and can be restored through `/api/v1/prompts/{id}/versions`.
+
+**Apply the database migration and start the API**
+
+Run these commands from the project root after extracting the package:
+
+```powershell
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+**Evaluate the prompting changes**
+
+Run the evaluation against a representative dataset in the selected domain. Ideally, run it before and after the update and compare faithfulness and correctness:
+
+```powershell
+python -m scripts.evaluate --email you@example.com --domain legal
+```
+
+Do not compare citation scores across the before/after runs because the citation format changed in this upgrade.
+
+**Testing:** 37 tests passed on both SQLite and PostgreSQL using a fake model. The frontend has not yet been rebuilt after its small change, and improvements in real-model answer quality have not yet been measured.
+
+**Known limitations**
+
+- Task detection currently matches English keywords only.
+- Summaries cover only the retrieved passages; whole-document summaries are planned for the generation phase.
+- Existing custom prompts remain usable, but versions created before this upgrade were not captured in the version history.
+- Real-model answer quality has not been measured.
+- The frontend should be rebuilt and checked after applying the package.
+
 ---
 
 # Getting Started
@@ -1455,9 +1497,10 @@ pytest -v
 | Phase 10 – Retrieval and answer evaluation | 30 (separate Phase 10 run; simulated LLM judge) |
 | Retrieval upgrade 1 – Multilingual embeddings | 32 (dummy embedder) |
 | Retrieval upgrade 2 – Multilingual reranker and relevance cut-off | 33 (fake reranker) |
+| Prompting upgrade – Roadmap Phase 2 (items 8–12) | 37 (SQLite and PostgreSQL; fake model) |
 | **Total reported phase-level tests (Phases 2–7)** | **85** |
 
-Note: These are reported phase-level and upgrade-specific test counts. They should not be interpreted as unique tests in a single full-suite run unless verified; separate runs may overlap earlier coverage. Phase 8 build and type-check results are reported separately. Phase 10 used a simulated LLM judge. Retrieval upgrade 1 used a dummy embedder and upgrade 2 used a fake reranker; neither confirms real-model retrieval quality.
+Note: These are reported phase-level and upgrade-specific test counts. They should not be interpreted as unique tests in a single full-suite run unless verified; separate runs may overlap earlier coverage. Phase 8 build and type-check results are reported separately. Phase 10 used a simulated LLM judge. Retrieval upgrade 1 used a dummy embedder and upgrade 2 used a fake reranker; neither confirms real-model retrieval quality. The prompting upgrade's 37 tests ran on SQLite and PostgreSQL with a fake model; they do not establish improved answer quality from a live provider.
 
 ### Testing Environment
 
@@ -1473,8 +1516,9 @@ Note: These are reported phase-level and upgrade-specific test counts. They shou
 - Phase 8 frontend production build and type check.
 - Phase 9 backend test run (29 passed) and Docker Compose configuration parsing.
 - Phase 10 evaluation tests (30 passed) with a simulated LLM judge; no real-document or live-judge evaluation has been run.
+- Prompting roadmap Phase 2 tests (37 passed) on SQLite and PostgreSQL with a fake model; frontend rebuild and live-model quality checks remain pending.
 
-PostgreSQL integration, real `BAAI/bge-m3` embeddings, real `BAAI/bge-reranker-v2-m3` reranking, optional Presidio integration, live LLM provider integration, Docker image/container execution, OCR, browser-based end-to-end flows, and Phase 10 evaluation against real documents with a live LLM judge still require validation.
+Real `BAAI/bge-m3` embeddings, real `BAAI/bge-reranker-v2-m3` reranking, optional Presidio integration, live LLM provider integration, Docker image/container execution, OCR, browser-based end-to-end flows, the prompting upgrade's frontend rebuild, and Phase 10 evaluation against real documents with a live LLM judge still require validation.
 
 ---
 
@@ -1509,7 +1553,8 @@ The follow-on retrieval roadmap contains 42 upgrade items. Work is being deliver
 |---|---:|---|
 | 1 – Multilingual long-context embeddings and separate query/document encoding | 1 and 2 | Implemented; real-model validation pending |
 | 2 – Multilingual reranker and relevance cut-off | 4 | Implemented; real-model validation pending |
-| Remaining roadmap | 39 items | Not yet implemented |
+| Phase 2 – Prompting improvements | 8–12 | Implemented; live-model quality validation pending |
+| Remaining roadmap | 34 items | Not yet implemented |
 
 **Upgrade 1 configuration** (default model):
 
@@ -1538,12 +1583,12 @@ The reranker cut-off is an initial tuning value. Lower it if recall falls; raise
 python -m scripts.evaluate --email you@example.com --retrieval-only
 ```
 
-Upgrade 1 reported 32 passing tests with a dummy embedder. Upgrade 2 reported 33 passing tests with a fake reranker. Neither real model has yet been tested, so no retrieval improvement is claimed.
+Upgrade 1 reported 32 passing tests with a dummy embedder. Upgrade 2 reported 33 passing tests with a fake reranker. The prompting package reported 37 passing tests on SQLite and PostgreSQL using a fake model. The real embedding and reranker models have not yet been tested, and prompting quality has not been measured with a live model; no quality improvement is claimed.
 
 ---
 
-**Current Phase:** 10 – Retrieval and Answer Evaluation (implemented); retrieval upgrades 1 and 2 are packaged, with real-model validation pending.
+**Current Phase:** 10 – Retrieval and Answer Evaluation (implemented). Follow-on roadmap work includes embedding upgrade items 1–2, reranking item 4, and prompting items 8–12. Eight of the 42 upgrade items are implemented; 34 remain.
 
-**Next Step:** Run the before/after retrieval evaluation using the real embedding and reranker models, record Recall@K, MRR, and nDCG, then proceed to upgrade 3 (items 13 and 15: skip generation when no relevant context is found and verify citations). Continue the outstanding Docker, PostgreSQL, OCR, and frontend end-to-end validation.
+**Next Step:** Proceed to roadmap Phase 3 – Generation: skip model calls when no relevant context is found, detect cut-offs, validate citations, add model routing, support whole-document summaries, add a fallback provider, and retry retrieval. Also run real-model before/after evaluations and complete the outstanding frontend, Docker, PostgreSQL, and OCR validation.
 
 **Repository:** https://github.com/avinash00134/rag_application
