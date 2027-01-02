@@ -42,3 +42,18 @@ button.quiet:hover:enabled{background:color-mix(in srgb,var(--teal) 14%,transpar
 .rise{animation:rise .35s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}}
 @media (prefers-reduced-motion:reduce){.rise{animation:none}}
+/* app shell */
+.side{position:fixed;inset:auto 0 0 0;z-index:20;display:flex;gap:4px;padding:.5rem;background:var(--card);border-top:1px solid var(--line)}
+.side a,.side button{display:flex;gap:.6rem;align-items:center;border-radius:12px;padding:.6rem .8rem;font-weight:600;text-transform:capitalize;transition:background .15s,transform .15s}
+.side a:hover{background:color-mix(in srgb,var(--teal) 12%,transparent);transform:translateX(3px)}
+.side a[aria-current]{background:linear-gradient(90deg,var(--teal),var(--accent));color:#fff}
+.brand{display:none}
+body:has(.side) main{padding-bottom:5rem}
+@media (min-width:768px){.side{inset:0 auto 0 0;width:14rem;flex-direction:column;padding:1rem;border-top:0;border-right:1px solid var(--line)}
+.brand{display:block;margin-bottom:1.2rem;font:800 1.3rem "Bricolage Grotesque",sans-serif}.side button{margin-top:auto}
+body:has(.side) main{margin-left:14rem;max-width:calc(100% - 14rem);padding:2rem}}
+.banner{border-radius:22px;padding:2rem;color:#fff;background:linear-gradient(120deg,#4338ca,#4f46e5 55%,#0f766e);margin-bottom:1.2rem}
+.banner .chip{color:#1c1f37;background:#fff;border-color:#fff;display:inline-block}
+.item,.card{animation:rise .35s ease-out}
+.item:hover,a.card:hover{transform:translateY(-2px);box-shadow:0 12px 28px -18px rgba(79,70,229,.7)}
+main input[type=file]{width:100%}

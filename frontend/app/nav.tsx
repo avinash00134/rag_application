@@ -6,10 +6,9 @@ const pages = [["dashboard", "🏠"], ["documents", "📄"], ["chat", "💬"], [
 export default function Nav() {
   const path = usePathname();
   if (path === "/login") return null;
-  return (<nav className="row sticky top-0 z-10 px-4 py-3" style={{ background: "var(--card)", borderBottom: "1px solid var(--line)" }}>
-    {pages.map(([p, icon]) => { const on = path.startsWith(`/${p}`); return (
-      <Link key={p} href={`/${p}`} aria-current={on ? "page" : undefined} className="rounded-full px-4 py-1.5 font-semibold capitalize"
-        style={on ? { background: "var(--mark)", color: "#171b3d" } : undefined}><span aria-hidden>{icon}</span> {p}</Link>); })}
-    <button className="quiet ml-auto" onClick={async () => { await api("/auth/logout", { method: "POST" }).catch(() => {}); signOut(); }}>Sign out</button>
-  </nav>);
+  return (<aside className="side" aria-label="Main">
+    <div className="brand">✨ <span className="gradient">DocMind AI</span></div>
+    {pages.map(([p, icon]) => <Link key={p} href={`/${p}`} aria-current={path.startsWith(`/${p}`) ? "page" : undefined}><span aria-hidden>{icon}</span>{p}</Link>)}
+    <button className="quiet ml-auto md:ml-0" onClick={async () => { await api("/auth/logout", { method: "POST" }).catch(() => {}); signOut(); }}>Sign out</button>
+  </aside>);
 }
