@@ -60,7 +60,7 @@ def _reranker():
     return CrossEncoder(get_settings().reranker_model, max_length=512, activation_fn=torch.nn.Sigmoid())
 
 @traceable(name="rerank", process_inputs=lambda i: {"query": i["query"], "candidates": len(i["ids"])},
-           process_outputs=lambda o: {"kept": len(o["output"] if isinstance(o, dict) else o)})
+           process_outputs=lambda o: {"kept": len((o.get("output") if isinstance(o, dict) else o) or [])})
 def rerank(query: str, ids: list[str], rows: dict) -> list[str]:
     s = get_settings()
     if s.reranker_model == "none" or not ids: return ids
@@ -124,13 +124,17 @@ def _rank(query, vector, dense, sparse, vectors, rows: dict, o) -> list[dict]:
 
 @traceable(run_type="retriever", name="search",
            process_inputs=lambda i: {"query": i["options"].query, "mode": i["options"].mode},
-           process_outputs=lambda o: {"documents": [{"page_content": r["text"], "type": "Document", "metadata": {"file": r["file_name"], "page": r["page"]}} for r in (o["output"] if isinstance(o, dict) else o)]})
+           process_outputs=lambda o: {"documents": [{"page_content": r["text"], "type": "Document", "metadata": {"file": r["file_name"], "page": r["page"]}} for r in ((o.get("output") if isinstance(o, dict) else o) or [])]})
 async def search(db, user_id: str, options) -> list[dict]:
     start = time.perf_counter()
     owned = select(Document.id).where(Document.user_id == user_id)
     if options.document_ids:
         owned = owned.where(Document.id.in_(options.document_ids))
-        if len((await db.scalars(owned)).all()) != len(set(options.document_ids)): raise UnknownDocument()
+        found_ids = {str(i) for i in (await db.scalars(owned)).all()}
+        missing = {str(i) for i in options.document_ids} - found_ids
+        if missing:
+            log.warning("unknown_document", extra={"ctx": {"user_id": user_id, "missing": sorted(missing)}})
+            raise UnknownDocument()
     allowed = owned.where(Document.status == "indexed")
     query = rewrite(options.query, options.history)
     dense, sparse = [], []

@@ -1054,6 +1054,72 @@ The reported offline run was performed with the model-based check and answer mod
 
 
 
+# LangSmith Observability and Tracing
+
+LangSmith tracing is available for observing the RAG application's request and document-processing workflows. It helps inspect how a question moves through retrieval, reranking, LangGraph routing, model calls, and document processing.
+
+## 1. Configure LangSmith
+
+Create an API key in [LangSmith](https://smith.langchain.com/), then add the following settings to the application's `.env` file:
+
+```env
+LANGSMITH_TRACING=true
+LANGSMITH_API_KEY=your-langsmith-key
+LANGSMITH_PROJECT=rag-app
+```
+
+If your LangSmith account is hosted in a non-default region, also configure the appropriate endpoint:
+
+```env
+LANGSMITH_ENDPOINT=your-langsmith-endpoint
+```
+
+Keep the API key private and do not commit it to source control.
+
+## 2. Install Dependencies and Restart
+
+Install the updated Python dependencies and restart the backend:
+
+```powershell
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+Restart the frontend as well if it is already running. Submit a question through the chat, then open the `rag-app` project in LangSmith to inspect the resulting traces.
+
+## 3. What LangSmith Records
+
+When tracing is enabled, the application can record:
+
+- Chat requests and the submitted question.
+- Search and reranking operations.
+- LangGraph routing steps.
+- Embedding calls.
+- OpenAI chat calls, including query rewrites, follow-up questions, guard checks, and image descriptions, with token usage where available.
+- Document-processing jobs.
+
+Moderation checks are not traced. The safety evaluation script is also not connected to LangSmith tracing.
+
+## 4. Privacy and Sensitive Content
+
+LangSmith is an external service. Trace data is sent outside the application to your LangSmith account.
+
+Before tracing, the application masks email addresses, phone numbers, Aadhaar numbers, card numbers, and similar detectable patterns. However, names and document text are still sent by default. Pattern-based masking should not be treated as a guarantee that all personal or confidential information has been removed.
+
+To prevent text content from being included in traces, set:
+
+```env
+LANGSMITH_HIDE_CONTENT=true
+```
+
+Review your organization's data-handling requirements before enabling tracing, especially when uploaded documents contain personal, financial, healthcare, or other confidential information.
+
+## 5. Validation and Test Results
+
+The automated test run reported **49 passing tests**. This included a test that captured outgoing trace data and verified that an email address was masked.
+
+The test run did not connect to LangSmith or call OpenAI. Therefore, successful tests verify the local tracing and masking behaviour, but do not confirm that traces appear in a live LangSmith project. After configuring the API key, verify that the first real application traces are visible in the `rag-app` project.
+
 # Getting Started
 
 ## Requirements
@@ -1765,6 +1831,7 @@ pytest -v
 | Roadmap Phase 4 – Document processing | 44 (simulated OpenAI calls and scanner) |
 | Chat retrieval and interface updates | 46 (SQLite; frontend build compiled) |
 | Safety and answer-reference updates | 10 of 14 safety cases (71%; offline, model check and moderation disabled) |
+| LangSmith observability and tracing | 49 (local trace capture; email masking verified; no live LangSmith or OpenAI connection) |
 | Retrieval upgrade 1 – Multilingual embeddings | 32 (dummy embedder) |
 | Retrieval upgrade 2 – Multilingual reranker and relevance cut-off | 33 (fake reranker) |
 | Prompting upgrade – Roadmap Phase 2 (items 8–12) | 37 (SQLite and PostgreSQL; fake model) |
@@ -1789,6 +1856,7 @@ Note: These are reported phase-level and upgrade-specific test counts. They shou
 - Phase 10 evaluation tests (30 passed) with a simulated LLM judge; no real-document or live-judge evaluation has been run.
 - Roadmap Phase 4 document-processing tests (44 passed); OpenAI calls and ClamAV were simulated, and no real OpenAI, OCR, vision, or ClamAV run was performed.
 - Chat/retrieval fix tests (46 passed) on SQLite; frontend build compiled successfully. The chat layout was not inspected in a browser, and the exact reported no-result error was not reproduced.
+- LangSmith tracing tests (49 passed): outgoing trace capture and email masking were tested locally; no live LangSmith connection or OpenAI call was made. Moderation checks and the safety evaluation script are not connected to tracing.
 - Safety evaluation: 10 of 14 cases passed (71%) with model-based prompt-injection screening and answer moderation disabled. The model-based check has not been tested with a live model; Presidio name masking and live poisoned-document evaluation still require validation.
 - Prompting roadmap Phase 2 tests (37 passed) on SQLite and PostgreSQL with a fake model; frontend rebuild and live-model quality checks remain pending.
 - Generation roadmap Phase 3 tests (40 passed) on SQLite with a fake model; PostgreSQL was not rerun, the frontend was not rebuilt, and no real provider or fallback provider was called.
@@ -1863,8 +1931,8 @@ Upgrade 1 reported 32 passing tests with a dummy embedder. Upgrade 2 reported 33
 
 ---
 
-**Current Phase:** Core Phases 1–10 and the documented follow-on improvements are implemented to the extent described above. Chat retrieval and interface updates add more useful no-result handling and a bottom-pinned chat input; the reported run passed 46 tests on SQLite and the frontend build compiled. Safety and answer-reference updates remove file-reference text from answers and add optional model-based question screening and answer moderation. The offline safety evaluation passed 10 of 14 cases (71%) with those optional checks disabled. Further Phase 6 work is on hold.
+**Current Phase:** Core Phases 1–10 and the documented follow-on improvements are implemented to the extent described above. Chat retrieval and interface updates add more useful no-result handling and a bottom-pinned chat input; the reported run passed 46 tests on SQLite and the frontend build compiled. Safety and answer-reference updates remove file-reference text from answers and add optional model-based question screening and answer moderation. The offline safety evaluation passed 10 of 14 cases (71%) with those optional checks disabled. LangSmith observability and tracing have been added for chat, retrieval, model, embedding, routing, and document-processing workflows, with sensitive-pattern masking before trace submission. The tracing test run reported 49 passing tests, but live LangSmith connectivity and live OpenAI tracing remain unverified. Moderation checks and the safety evaluation script are not traced. Further Phase 6 work is on hold.
 
-**Next Step:** Validate the safety changes by enabling `GUARD_MODEL_ENABLED=true` and `MODERATION_ENABLED=true` as required, then run `python -m scripts.safety_eval` and `python -m scripts.safety_eval --live` with the application's `.env`. Confirm Presidio name masking with `USE_PRESIDIO=true`. Keep in mind that live-model safety behaviour has not yet been verified and further Phase 6 work is on hold. Also complete the outstanding browser-layout, document re-indexing, live-service, and retrieval-quality checks.
+**Next Step:** Configure `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`, and `LANGSMITH_PROJECT=rag-app` in `.env`, restart the backend and frontend, submit a chat question, and confirm that traces appear in the LangSmith project. Use `LANGSMITH_HIDE_CONTENT=true` when trace content must not include text. Also validate the safety changes by enabling `GUARD_MODEL_ENABLED=true` and `MODERATION_ENABLED=true` as required, then run `python -m scripts.safety_eval` and `python -m scripts.safety_eval --live` with the application's `.env`. Confirm Presidio name masking with `USE_PRESIDIO=true`. Live-model safety behaviour, live LangSmith connectivity, browser layout, document re-indexing, and retrieval quality still require validation; further Phase 6 work is on hold.
 
 **Repository:** https://github.com/avinash00134/rag_application

@@ -30,7 +30,7 @@ def model_version() -> str:
     return f"{s.embedding_provider}:{s.embedding_model}"
 
 @traceable(run_type="embedding", name="embed", process_inputs=lambda i: {"texts": len(i["texts"]), "kind": i.get("kind", "document")},
-           process_outputs=lambda o: {"vectors": len(o["output"] if isinstance(o, dict) else o)})
+           process_outputs=lambda o: {"vectors": len((o.get("output") if isinstance(o, dict) else o) or [])})
 def embed(texts: list[str], kind: str = "document") -> list[list[float]]:
     """One model for both sides; kind selects the query or document prefix."""
     s = get_settings()
