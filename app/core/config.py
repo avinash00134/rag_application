@@ -63,6 +63,13 @@ class Settings(BaseSettings):
     langsmith_endpoint: str = "https://api.smith.langchain.com"  # change for other regions
     langsmith_hide_content: bool = False  # true = send timings and tokens, no text
     llm_reasoning_effort: str = "low"  # empty = model default
+    oidc_issuer: str = ""          # empty = single sign-on off
+    oidc_client_id: str = ""
+    oidc_client_secret: str | None = None
+    oidc_redirect_uri: str = "http://localhost:3000/api/v1/auth/sso/callback"
+    oidc_success_url: str = "/dashboard"
+    oidc_allowed_domains: str = ""  # e.g. company.com
+    oidc_trust_email: bool = False  # only for a single-organisation provider that sends no email_verified
     log_dir: str = "logs"
     storage_dir: str = "storage/uploads"
     max_file_mb: int = 20

@@ -1,4 +1,3 @@
-# python -m scripts.evaluate --email you@example.com --dataset eval/dataset.jsonl
 import argparse, asyncio, json, sys, time
 from pathlib import Path
 from sqlalchemy.ext.asyncio import async_sessionmaker

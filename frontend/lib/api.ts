@@ -1,27 +1,24 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 export type Doc = { id: string; file_name: string; file_type: string; size: number; status: string; error: string | null };
-export const tokens = {
-  get: (k: "access_token" | "refresh_token") => sessionStorage.getItem(k),
-  set: (t: any) => { sessionStorage.setItem("access_token", t.access_token); sessionStorage.setItem("refresh_token", t.refresh_token); },
-};
-export function signOut() { sessionStorage.clear(); location.href = "/login"; }
+// tokens live in HttpOnly cookies; this header is what lets the server accept them
+const HEADER = { "X-Requested-With": "fetch" };
+export function signOut() {
+  fetch("/api/v1/auth/session/logout", { method: "POST", headers: HEADER }).finally(() => { location.href = "/login"; });
+}
 
 let refreshing: Promise<boolean> | null = null; // one refresh at a time: reuse revokes all sessions
 function refresh() {
-  return (refreshing ??= fetch("/api/v1/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refresh_token: tokens.get("refresh_token") }) })
-    .then(async r => { if (r.ok) tokens.set(await r.json()); return r.ok; })
-    .finally(() => { refreshing = null; }));
+  return (refreshing ??= fetch("/api/v1/auth/session/refresh", { method: "POST", headers: HEADER })
+    .then(r => r.ok).finally(() => { refreshing = null; }));
 }
 
 export async function raw(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
   const headers = new Headers(init.headers);
-  const t = tokens.get("access_token");
-  if (t) headers.set("Authorization", `Bearer ${t}`);
+  headers.set("X-Requested-With", "fetch");
   if (typeof init.body === "string") headers.set("Content-Type", "application/json");
   const r = await fetch(`/api/v1${path}`, { ...init, headers });
-  const isLogin = path === "/auth/login" || path === "/auth/register";
+  const isLogin = path === "/auth/session/login" || path === "/auth/register";
   if (r.status === 401 && retry && !isLogin) {
     if (await refresh()) return raw(path, init, false);
     signOut();

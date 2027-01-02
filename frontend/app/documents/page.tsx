@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { api, Doc, send, tokens, useData } from "@/lib/api";
+import { api, Doc, send, useData } from "@/lib/api";
 function upload(file: File, progress: (p: number) => void) {
   return new Promise<void>((done, fail) => {
     const x = new XMLHttpRequest(), form = new FormData();
     form.append("file", file);
     x.open("POST", "/api/v1/documents/upload");
-    x.setRequestHeader("Authorization", `Bearer ${tokens.get("access_token")}`);
+    x.setRequestHeader("X-Requested-With", "fetch");
     x.upload.onprogress = e => progress(Math.round((100 * e.loaded) / e.total));
     x.onload = () => x.status < 300 ? done() : fail(new Error(JSON.parse(x.responseText || "{}").error || "Upload failed"));
     x.onerror = () => fail(new Error("Network error"));

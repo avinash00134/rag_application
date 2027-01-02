@@ -1,4 +1,3 @@
-"""Edits existing files in place, keeping your other changes. Run once: python -m scripts.add_organisations"""
 import shutil, sys
 from pathlib import Path
 

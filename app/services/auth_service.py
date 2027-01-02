@@ -7,6 +7,7 @@ from app.core.exceptions import AuthError, Conflict
 from app.core.security import DUMMY_HASH, create_token, decode_token, hash_password, verify_password
 from app.models.user import Session, User, new_id
 from app.repositories.users import UserRepository
+from app.services import mfa_service
 
 log = logging.getLogger("rag.auth")
 
@@ -31,7 +32,7 @@ class AuthService:
         return {"access_token": create_token("access", user_id, timedelta(minutes=s.access_minutes), sid=session.id),
                 "refresh_token": create_token("refresh", user_id, timedelta(days=s.refresh_days), sid=session.id)}
 
-    async def login(self, email: str, password: str) -> dict:
+    async def login(self, email: str, password: str, otp: str | None = None) -> dict:
         user = await self.users.by_email(email)
         valid = verify_password(user.password_hash if user else DUMMY_HASH, password)
         locked = bool(user) and user.locked_until > time.time()
@@ -44,6 +45,7 @@ class AuthService:
                     user.failed_logins, user.locked_until = 0, time.time() + s.lockout_minutes * 60
                 await record(self.db, user.id, "login_failed")
             raise AuthError()  # same message when locked, so accounts can't be probed
+        await mfa_service.check(self.db, user, otp)
         user.failed_logins = 0
         await record(self.db, user.id, "login")
         return await self._issue(user.id)

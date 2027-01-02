@@ -6,7 +6,7 @@ I'm developing it phase by phase, testing each module before moving to the next 
 
 **Repository:** https://github.com/avinash00134/rag_application
 
-**Current Progress:** All 10 core development phases have been implemented. Follow-on improvements cover multilingual embeddings, reranking, prompting, generation, document processing, chat retrieval, and interface behaviour. The latest safety update removes file/page reference text from answers and saved responses, and adds optional model-based prompt-injection screening and answer moderation. Further work on Phase 6 is currently on hold. The application is configured to use OpenAI for LLM generation; embeddings continue to run locally with BGE-M3. Live integration and browser-layout validation remain outstanding where noted below.
+**Current Progress:** All 10 core development phases have been implemented. Follow-on improvements cover multilingual embeddings, reranking, prompting, generation, document processing, chat retrieval, and interface behaviour. The latest safety update removes file/page reference text from answers and saved responses, and adds optional model-based prompt-injection screening and answer moderation. Further work on Phase 6 is currently on hold. A follow-on identity and login upgrade adds cookie authentication, CSRF validation, authenticator-based MFA, and OIDC SSO; its reported tests passed on SQLite and PostgreSQL, but real-provider and browser login validation remain outstanding. Phase 3 data protection is the next planned upgrade. The application is configured to use OpenAI for LLM generation; embeddings continue to run locally with BGE-M3. Live integration and browser-layout validation remain outstanding where noted below.
 
 ---
 
@@ -19,7 +19,7 @@ I'm developing it phase by phase, testing each module before moving to the next 
 | Database | PostgreSQL |
 | ORM | SQLAlchemy (Async) |
 | Migrations | Alembic |
-| Authentication | JWT, Argon2 |
+| Authentication | JWT, Argon2, HttpOnly cookies, CSRF protection, authenticator-based MFA, OIDC SSO |
 | Validation | Pydantic |
 | Background Tasks | ARQ, Redis |
 | Document Processing | Python document parsers, Tesseract OCR, LibreOffice |
@@ -1874,6 +1874,101 @@ The preflight and evaluation workflows still need to be run against the actual c
 
 ---
 
+# Phase 2 – Identity and Login (Follow-on Security Upgrade)
+
+This follow-on upgrade builds on the organisation and permissions work from Phase 1. It adds browser-oriented cookie authentication, authenticator-based multi-factor authentication (MFA), and OpenID Connect (OIDC) single sign-on (SSO). This is a separate follow-on phase label; it does not replace the original core Phase 2, which covers document upload and extraction.
+
+**Prerequisite:** Apply and validate Phase 1 – Organisations and Permissions before installing this upgrade.
+
+### 1. Included Capabilities
+
+- Cookie-based sign-in and sign-out for browser sessions.
+- HttpOnly authentication cookies and CSRF validation.
+- Authenticator-app MFA setup and code verification from account settings.
+- OIDC SSO integration for Microsoft Entra ID, Google, or Okta.
+- Continued token-based login responses for scripts and other API clients.
+
+### 2. Apply the Upgrade
+
+Extract the supplied identity and login upgrade into the project after Phase 1 has been applied. Run the integration script, install the updated dependencies, apply the database migration, and restart the backend:
+
+```powershell
+python -m scripts.add_identity_login
+pip install -r requirements.txt
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+Restart the Next.js frontend as well, then sign in again so the browser uses the updated authentication flow. Keep the following setting while testing over plain local HTTP:
+
+```env
+ENVIRONMENT=development
+```
+
+Do not use the development cookie configuration as a production deployment setting. Production must use HTTPS and an appropriately hardened cookie and origin configuration.
+
+### 3. Configure MFA
+
+1. Sign in and open **Settings**.
+2. Select **Set up** in the MFA section.
+3. Add the displayed setup key to an authenticator application.
+4. Enter the current code from the authenticator app to complete setup.
+
+MFA secrets are not encrypted at rest in this phase. Recovery codes are not implemented. If a user loses access to their authenticator device, the documented recovery procedure is to remove that user's MFA record from the database so MFA can be configured again. This is an administrative recovery operation and should be handled carefully; it is not a self-service recovery flow.
+
+### 4. Configure OIDC Single Sign-On
+
+Register an application with the chosen identity provider and configure this redirect URI:
+
+```text
+http://localhost:3000/api/v1/auth/sso/callback
+```
+
+Set the provider details in the backend environment:
+
+```env
+OIDC_ISSUER=your-provider-issuer-url
+OIDC_CLIENT_ID=your-client-id
+OIDC_CLIENT_SECRET=your-client-secret
+OIDC_ALLOWED_DOMAINS=yourcompany.com
+```
+
+If the provider does not supply a verified-email claim, sign-in may be rejected because the application cannot confirm the email address. Only when the provider is restricted to your own organisation, and that restriction is enforced by the provider, may you consider:
+
+```env
+OIDC_TRUST_EMAIL=true
+```
+
+Do not enable this setting for a general-purpose or multi-tenant identity provider. Trusting an unverified email claim without a strict organisation boundary can allow an unintended account to be associated with an application identity.
+
+SSO sign-ins bypass the application's MFA flow in this phase. Enforce MFA through the identity provider's Conditional Access or equivalent authentication policy. The application still returns tokens for scripts and other API clients; browser cookie authentication does not remove that API-client flow.
+
+### 5. Validation Results and Remaining Checks
+
+The supplied implementation reports the following test results:
+
+| Check | Reported result |
+|---|---|
+| Backend tests on SQLite and PostgreSQL | 52 passed |
+| Frontend production build | Compiled successfully |
+| SSO test coverage | Simulated provider flow |
+| Real identity-provider sign-in | Not tested |
+| Browser-based login and MFA flow | Not tested end to end |
+
+The reported test results validate the tested implementation paths; they do not establish successful authentication against a live Microsoft Entra ID, Google, or Okta tenant. Complete a real provider registration and browser-based sign-in test before treating SSO as production-validated.
+
+### 6. Phase 2 Limitations
+
+- MFA secrets are stored unencrypted until the data-protection work in Phase 3.
+- MFA recovery codes are not available. Lost-device recovery requires an administrator to remove the affected user's MFA database record.
+- SSO sign-ins do not invoke the application's MFA flow; MFA must be enforced by the identity provider.
+- The login API continues to issue tokens for scripts and other API clients.
+- No real identity provider or browser-based login flow has been tested; SSO was simulated in the reported test run.
+
+**Next Step:** Proceed to **Phase 3 – Data Protection**, covering encryption, secrets management, document retention, and tamper-proof audit logs. Prioritize encryption of stored MFA secrets and secure handling of application secrets.
+
+---
+
 # Running Tests
 
 Run the automated test suite:
@@ -1903,9 +1998,10 @@ pytest -v
 | Retrieval upgrade 2 – Multilingual reranker and relevance cut-off | 33 (fake reranker) |
 | Prompting upgrade – Roadmap Phase 2 (items 8–12) | 37 (SQLite and PostgreSQL; fake model) |
 | Generation upgrade – Roadmap Phase 3 (items 13–19) | 40 (SQLite; fake model) |
+| Identity and login upgrade – follow-on Phase 2 | 52 (SQLite and PostgreSQL; SSO simulated; frontend build compiled) |
 | **Total reported phase-level tests (Phases 2–7)** | **85** |
 
-Note: These are reported phase-level and upgrade-specific test counts. They should not be interpreted as unique tests in a single full-suite run unless verified; separate runs may overlap earlier coverage. Phase 8 build and type-check results are reported separately. Phase 10 used a simulated LLM judge. Retrieval upgrade 1 used a dummy embedder and upgrade 2 used a fake reranker; neither confirms real-model retrieval quality. The prompting upgrade's 37 tests ran on SQLite and PostgreSQL with a fake model; they do not establish improved answer quality from a live provider. The generation upgrade's 40 tests ran on SQLite with a fake model; PostgreSQL, frontend rebuild, live provider routing, and fallback execution were not tested.
+Note: These are reported phase-level and upgrade-specific test counts. They should not be interpreted as unique tests in a single full-suite run unless verified; separate runs may overlap earlier coverage. Phase 8 build and type-check results are reported separately. Phase 10 used a simulated LLM judge. Retrieval upgrade 1 used a dummy embedder and upgrade 2 used a fake reranker; neither confirms real-model retrieval quality. The prompting upgrade's 37 tests ran on SQLite and PostgreSQL with a fake model; they do not establish improved answer quality from a live provider. The generation upgrade's 40 tests ran on SQLite with a fake model; PostgreSQL, frontend rebuild, live provider routing, and fallback execution were not tested. The identity and login upgrade reported 52 tests passing on SQLite and PostgreSQL and a successful frontend build; its SSO flow was simulated, with no real identity-provider or browser login test.
 
 ### Testing Environment
 
@@ -1927,6 +2023,7 @@ Note: These are reported phase-level and upgrade-specific test counts. They shou
 - Safety evaluation: 10 of 14 cases passed (71%) with model-based prompt-injection screening and answer moderation disabled. The model-based check has not been tested with a live model; Presidio name masking and live poisoned-document evaluation still require validation.
 - Prompting roadmap Phase 2 tests (37 passed) on SQLite and PostgreSQL with a fake model; frontend rebuild and live-model quality checks remain pending.
 - Generation roadmap Phase 3 tests (40 passed) on SQLite with a fake model; PostgreSQL was not rerun, the frontend was not rebuilt, and no real provider or fallback provider was called.
+- Identity and login upgrade tests (52 passed) on SQLite and PostgreSQL; the frontend build compiled. SSO was simulated, and no real identity provider or browser-based login was tested.
 
 Real `BAAI/bge-m3` embeddings, real `BAAI/bge-reranker-v2-m3` reranking, optional Presidio integration, live LLM provider integration, generation model routing and fallback execution, Docker image/container execution, OCR, browser-based end-to-end flows, the prompting and generation upgrades' frontend rebuild, and Phase 10 evaluation against real documents with a live LLM judge still require validation.
 
@@ -1998,7 +2095,7 @@ Upgrade 1 reported 32 passing tests with a dummy embedder. Upgrade 2 reported 33
 
 ---
 
-**Current Phase:** Core Phases 1–10 and the documented follow-on improvements are implemented to the extent described above. Phase 0 integration readiness and baseline validation are documented, but remain pending execution against the configured services. Chat retrieval and interface updates add more useful no-result handling and a bottom-pinned chat input; the reported run passed 46 tests on SQLite and the frontend build compiled. Safety and answer-reference updates remove file-reference text from answers and add optional model-based question screening and answer moderation. The offline safety evaluation passed 10 of 14 cases (71%) with those optional checks disabled. LangSmith observability and tracing have been added for chat, retrieval, model, embedding, routing, and document-processing workflows, with sensitive-pattern masking before trace submission. The tracing test run reported 49 passing tests, but live LangSmith connectivity and live OpenAI tracing remain unverified. Moderation checks and the safety evaluation script are not traced. Further Phase 6 work is on hold.
+**Current Phase:** Core Phases 1–10 and the documented follow-on improvements are implemented to the extent described above. The follow-on Phase 2 identity and login upgrade adds cookie-based browser authentication, CSRF checks, authenticator-based MFA, and OIDC SSO; it reports 52 passing tests on SQLite and PostgreSQL and a successful frontend build, while real-provider and browser-based authentication remain unverified. Phase 3 data protection is next. Phase 0 integration readiness and baseline validation are documented, but remain pending execution against the configured services. Chat retrieval and interface updates add more useful no-result handling and a bottom-pinned chat input; the reported run passed 46 tests on SQLite and the frontend build compiled. Safety and answer-reference updates remove file-reference text from answers and add optional model-based question screening and answer moderation. The offline safety evaluation passed 10 of 14 cases (71%) with those optional checks disabled. LangSmith observability and tracing have been added for chat, retrieval, model, embedding, routing, and document-processing workflows, with sensitive-pattern masking before trace submission. The tracing test run reported 49 passing tests, but live LangSmith connectivity and live OpenAI tracing remain unverified. Moderation checks and the safety evaluation script are not traced. Further Phase 6 work is on hold.
 
 **Next Step:** Configure `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`, and `LANGSMITH_PROJECT=rag-app` in `.env`, restart the backend and frontend, submit a chat question, and confirm that traces appear in the LangSmith project. Use `LANGSMITH_HIDE_CONTENT=true` when trace content must not include text. Also validate the safety changes by enabling `GUARD_MODEL_ENABLED=true` and `MODERATION_ENABLED=true` as required, then run `python -m scripts.safety_eval` and `python -m scripts.safety_eval --live` with the application's `.env`. Confirm Presidio name masking with `USE_PRESIDIO=true`. Live-model safety behaviour, live LangSmith connectivity, browser layout, document re-indexing, and retrieval quality still require validation; further Phase 6 work is on hold.
 

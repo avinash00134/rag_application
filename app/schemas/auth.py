@@ -7,6 +7,7 @@ class Register(BaseModel):
     password: str = Password
     full_name: str = Name
 class Login(BaseModel):
+    otp: str | None = Field(None, max_length=6)
     email: EmailStr
     password: str = Field(max_length=128)
 class Token(BaseModel): refresh_token: str

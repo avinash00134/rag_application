@@ -1,4 +1,3 @@
-# Schedule daily: python -m scripts.purge   (deletes chat messages older than RETENTION_DAYS)
 import asyncio
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import delete, update

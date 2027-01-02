@@ -1,4 +1,3 @@
-# Usage: python -m scripts.make_admin you@example.com
 import asyncio, sys
 from sqlalchemy import update
 from app.database import get_engine

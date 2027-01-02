@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Mfa from "./mfa";
 import { api, send, signOut, useData } from "@/lib/api";
 export default function Settings() {
   const me = useData<{ email: string; full_name: string; role: string }>("/auth/me");
@@ -10,6 +11,7 @@ export default function Settings() {
     api(path, send(method, Object.fromEntries(new FormData(e.currentTarget)))).then(after).catch(x => setNote(x.message));
   };
   return (<><h1>Profile and settings</h1><p>{me.data?.email} ({me.data?.role})</p><p role="status">{note}</p>
+    <Mfa />
     <form className="row item" onSubmit={submit("/auth/me", "PATCH", () => setNote("Name saved"))}>
       <input name="full_name" key={me.data?.full_name} defaultValue={me.data?.full_name} required /><button>Save name</button></form>
     <form className="row item" onSubmit={submit("/auth/change-password", "POST", signOut)}>

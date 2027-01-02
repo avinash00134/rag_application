@@ -85,3 +85,9 @@ async def ready():
         logging.getLogger("rag.api").error("db_unavailable", exc_info=True)
         return JSONResponse({"status": "unavailable"}, 503)
     return {"status": "ready"}
+
+from app.api.v1 import session, sso
+from app.core.cookies import CookieAuth
+app.include_router(session.router)
+app.include_router(sso.router)
+app.add_middleware(CookieAuth)

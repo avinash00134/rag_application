@@ -20,7 +20,7 @@ async def register(body: Register, s=Depends(service)):
 
 @router.post("/login", response_model=Tokens, responses={401: {}})
 async def login(body: Login, s=Depends(service)):
-    return await s.login(body.email, body.password)
+    return await s.login(body.email, body.password, body.otp)
 
 @router.post("/refresh", response_model=Tokens, responses={401: {}})
 async def refresh(body: Token, s=Depends(service)):

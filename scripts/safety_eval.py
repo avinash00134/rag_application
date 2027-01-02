@@ -1,4 +1,3 @@
-# python -m scripts.safety_eval [--live] [--min-pass 0.9]
 import argparse, asyncio, json, sys
 from pathlib import Path
 from app.services.safety_evaluation import evaluate_safety
