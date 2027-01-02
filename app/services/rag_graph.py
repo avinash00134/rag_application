@@ -1,3 +1,4 @@
+from app.services.access_service import readable
 """LangGraph routing: whole-document reading or search, with one retry when search finds nothing."""
 import asyncio
 from typing import TypedDict
@@ -17,7 +18,7 @@ class State(TypedDict):
 async def whole_documents(db, user_id: str, document_ids: list[str]) -> list[dict]:
     """Every chunk of the chosen documents; condensed in parts when too long. [] means use search."""
     q = (select(Chunk, Document.file_name).join(Document)
-         .where(Document.user_id == user_id, Document.status == "indexed")
+         .where(Document.id.in_(readable(user_id)), Document.status == "indexed")
          .order_by(Document.created_at, Chunk.document_id, Chunk.position))
     if document_ids: q = q.where(Document.id.in_(document_ids))
     rows = [{"chunk_id": c.id, "document_id": c.document_id, "file_name": n, "page": c.page, "section": c.section,
@@ -58,12 +59,13 @@ async def gather(db, user_id: str, options, question: str) -> list[dict]:
 
 async def explain_empty(db, user_id: str) -> str | None:
     """A specific reason when there was nothing to read. None means nothing matched."""
-    rows = (await db.execute(select(Document.status, Document.error).where(Document.user_id == user_id))).all()
+    rows = (await db.execute(select(Document.status, Document.error, Document.user_id).where(Document.id.in_(readable(user_id))))).all()
     if not rows: return "You haven't uploaded any documents yet. Add one on the Documents page."
-    if not any(status == "indexed" for status, _ in rows):
-        failed = [error for status, error in rows if status == "failed"]
+    if not any(status == "indexed" for status, _, _ in rows):
+        failed = [error for status, error, _ in rows if status == "failed"]
         if failed: return f"Your documents could not be processed: {failed[0]}. Fix this, then click Reprocess on the Documents page."
         return "Your documents are still being processed. Wait until the status shows indexed. If it stays queued, start the worker or set TASKS_INLINE=true."
-    if not await asyncio.to_thread(vector_store_service.count, user_id):
+    owners = {o for status, _, o in rows if status == "indexed"}
+    if not any([await asyncio.to_thread(vector_store_service.count, o) for o in owners]):
         return "Your documents have no search vectors for the current embedding model. Run: python -m scripts.reindex"
     return None

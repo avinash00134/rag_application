@@ -1,3 +1,4 @@
+from app.api.v1 import organisations
 import logging, time, uuid
 import asyncio
 from contextlib import asynccontextmanager
@@ -69,6 +70,8 @@ async def app_error(_: Request, e: AppError):
 
 @app.get("/metrics", response_class=PlainTextResponse)
 async def prometheus(): return metrics.render()
+
+app.include_router(organisations.router)
 
 @app.get("/health")
 @app.get("/health/live")

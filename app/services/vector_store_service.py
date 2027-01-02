@@ -64,14 +64,15 @@ def upsert(doc, chunks: list) -> None:
             _chroma().upsert(ids=ids, embeddings=vectors[i:i + 100], metadatas=meta[i:i + 100])
 
 def search(vector: list[float], user_id: str, document_ids: list[str], limit=30) -> list[tuple]:
-    """(chunk_id, cosine similarity, vector), best first. Always filtered by user."""
+    """(chunk_id, cosine similarity, vector), best first. Always filtered by user or document."""
+    if not (user_id or document_ids): raise ValueError("Refusing an unfiltered search")
     if _qdrant():
         if not client().collection_exists(_name()): return []
         points = client().query_points(_name(), query=vector, query_filter=_filter(user_id, document_ids),
                                        limit=limit, with_vectors=True, with_payload=True).points
         return [(p.payload["chunk_id"], p.score, p.vector) for p in points]
-    where = {"user_id": user_id}
-    if document_ids: where = {"$and": [where, {"document_id": {"$in": document_ids}}]}
+    wanted = {"document_id": {"$in": document_ids}}
+    where = wanted if not user_id else {"$and": [{"user_id": user_id}, wanted]} if document_ids else {"user_id": user_id}
     r = _chroma().query(query_embeddings=[vector], n_results=limit, where=where, include=["distances", "embeddings"])
     return [(i, 1 - d, list(v)) for i, d, v in zip(r["ids"][0], r["distances"][0], r["embeddings"][0])]
 

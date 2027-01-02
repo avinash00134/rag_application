@@ -1,3 +1,4 @@
+from app.services.access_service import readable
 from langsmith import traceable
 import asyncio, logging, math, re, time
 from collections import Counter
@@ -127,7 +128,7 @@ def _rank(query, vector, dense, sparse, vectors, rows: dict, o) -> list[dict]:
            process_outputs=lambda o: {"documents": [{"page_content": r["text"], "type": "Document", "metadata": {"file": r["file_name"], "page": r["page"]}} for r in ((o.get("output") if isinstance(o, dict) else o) or [])]})
 async def search(db, user_id: str, options) -> list[dict]:
     start = time.perf_counter()
-    owned = select(Document.id).where(Document.user_id == user_id)
+    owned = select(Document.id).where(Document.id.in_(readable(user_id)))
     if options.document_ids:
         owned = owned.where(Document.id.in_(options.document_ids))
         found_ids = {str(i) for i in (await db.scalars(owned)).all()}
@@ -140,7 +141,8 @@ async def search(db, user_id: str, options) -> list[dict]:
     dense, sparse = [], []
     vector = (await asyncio.to_thread(embed, [query], "query"))[0]
     if options.mode != "bm25":
-        found = await asyncio.to_thread(store.search, vector, user_id, options.document_ids)
+        ids = list((await db.scalars(allowed)).all())  # own and shared documents
+        found = await asyncio.to_thread(store.search, vector, None, ids) if ids else []
         dense = [(i, v) for i, similarity, v in found if similarity >= options.threshold]
     if options.mode != "dense":
         sparse = await keyword_search(db, allowed, query, options.expand)

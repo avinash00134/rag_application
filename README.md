@@ -1807,6 +1807,73 @@ The Phase 10 automated test run completed with 30 passing tests. The LLM judge w
 | Representative 20–30 question dataset | User dataset still needs to be prepared |
 
 
+# Phase 0 – Integration Readiness and Baseline Validation
+
+This validation stage checks that the implemented application modules work together before starting the next development phase. It establishes a reliable baseline for database compatibility, automated tests, observability, retrieval quality, answer quality, and safety behaviour.
+
+### 1. Database and Preflight Validation
+
+Apply pending database schema changes, then run the application preflight checks. The preflight validation makes a small number of OpenAI API calls and checks the configured integrations.
+
+```powershell
+alembic upgrade head
+python -m scripts.preflight
+```
+
+Resolve every `FAIL` before continuing. A `WARN` indicates that an optional capability may not work; review it and decide whether that capability is required for the current environment.
+
+### 2. Automated Test Suite
+
+Run the complete automated test suite:
+
+```powershell
+python -m pytest -q
+```
+
+This validates the implemented application modules covered by the tests. It does not verify environment-specific configuration or establish that live LangSmith tracing is working.
+
+### 3. Live Observability Validation
+
+With the application running and LangSmith tracing configured:
+
+1. Upload a small PDF through the application.
+2. Submit a question whose answer is present in that document.
+3. Confirm that the corresponding trace appears in the configured LangSmith project.
+
+This is a live integration check. Local automated tracing tests alone do not confirm that events reach LangSmith.
+
+### 4. Retrieval, Answer-Quality, and Safety Baselines
+
+Add approximately 20–30 representative questions based on the documents used for validation. Include answerable questions and questions whose answers are absent from the source material. Then run the evaluation workflows:
+
+```powershell
+python -m scripts.evaluate --email you@example.com
+python -m scripts.safety_eval --live
+```
+
+Record the retrieval and answer-quality scores, along with the safety evaluation summary. These results establish the baseline for later comparisons; they are not evidence of an improvement until subsequent runs are compared against them using the same dataset and configuration.
+
+### 5. Citation-Format Consistency
+
+Check that citation validation and prompt construction use the same source-ID convention. The current prompting approach uses identifiers such as `[S1]`; any remaining expectation of the older file-and-page citation format should be aligned before treating citation tests as reliable. A mismatch may indicate that different generations of the citation and prompting modules are being used together.
+
+### 6. Completion Criteria
+
+Phase 0 is ready to close when:
+
+- Database migrations apply successfully.
+- Preflight validation reports no failures.
+- The automated test suite passes.
+- Document upload and question answering work in a live application run.
+- A live trace is visible in LangSmith.
+- Retrieval, answer-quality, and safety baseline results have been recorded.
+
+The preflight and evaluation workflows still need to be run against the actual configured services. Script-level checks using dummy models do not establish live provider, database, or observability integration.
+
+**Next Step:** Once these checks are complete, proceed to **Phase 1 – Organisations and Permissions**.
+
+---
+
 # Running Tests
 
 Run the automated test suite:
@@ -1931,7 +1998,7 @@ Upgrade 1 reported 32 passing tests with a dummy embedder. Upgrade 2 reported 33
 
 ---
 
-**Current Phase:** Core Phases 1–10 and the documented follow-on improvements are implemented to the extent described above. Chat retrieval and interface updates add more useful no-result handling and a bottom-pinned chat input; the reported run passed 46 tests on SQLite and the frontend build compiled. Safety and answer-reference updates remove file-reference text from answers and add optional model-based question screening and answer moderation. The offline safety evaluation passed 10 of 14 cases (71%) with those optional checks disabled. LangSmith observability and tracing have been added for chat, retrieval, model, embedding, routing, and document-processing workflows, with sensitive-pattern masking before trace submission. The tracing test run reported 49 passing tests, but live LangSmith connectivity and live OpenAI tracing remain unverified. Moderation checks and the safety evaluation script are not traced. Further Phase 6 work is on hold.
+**Current Phase:** Core Phases 1–10 and the documented follow-on improvements are implemented to the extent described above. Phase 0 integration readiness and baseline validation are documented, but remain pending execution against the configured services. Chat retrieval and interface updates add more useful no-result handling and a bottom-pinned chat input; the reported run passed 46 tests on SQLite and the frontend build compiled. Safety and answer-reference updates remove file-reference text from answers and add optional model-based question screening and answer moderation. The offline safety evaluation passed 10 of 14 cases (71%) with those optional checks disabled. LangSmith observability and tracing have been added for chat, retrieval, model, embedding, routing, and document-processing workflows, with sensitive-pattern masking before trace submission. The tracing test run reported 49 passing tests, but live LangSmith connectivity and live OpenAI tracing remain unverified. Moderation checks and the safety evaluation script are not traced. Further Phase 6 work is on hold.
 
 **Next Step:** Configure `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`, and `LANGSMITH_PROJECT=rag-app` in `.env`, restart the backend and frontend, submit a chat question, and confirm that traces appear in the LangSmith project. Use `LANGSMITH_HIDE_CONTENT=true` when trace content must not include text. Also validate the safety changes by enabling `GUARD_MODEL_ENABLED=true` and `MODERATION_ENABLED=true` as required, then run `python -m scripts.safety_eval` and `python -m scripts.safety_eval --live` with the application's `.env`. Confirm Presidio name masking with `USE_PRESIDIO=true`. Live-model safety behaviour, live LangSmith connectivity, browser layout, document re-indexing, and retrieval quality still require validation; further Phase 6 work is on hold.
 
