@@ -11,6 +11,7 @@ from app.core.exceptions import AppError, Conflict
 from app.database import get_db
 from app.models.document import Document
 from app.services import document_service as service
+from app.services.audit_service import record
 from app.services import vector_store_service
 
 router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
@@ -48,6 +49,7 @@ async def enqueue(document_id: str, tasks: BackgroundTasks):
 async def store(file: UploadFile, user_id: str, db, tasks):
     data = await file.read(get_settings().max_file_mb * 1_048_576 + 1)
     d = await service.save(db, user_id, file.filename or "", data)
+    await record(db, user_id, "document_uploaded", d.id)
     await enqueue(d.id, tasks)
     return DocumentOut.model_validate(d)
 
@@ -96,5 +98,5 @@ async def reprocess(tasks: BackgroundTasks, o=Depends(owned)):
 async def delete(o=Depends(owned)):
     d, db = o; path = service.path_for(d)
     await asyncio.to_thread(vector_store_service.delete, document_id=d.id)
-    await db.delete(d); await db.commit()
+    await db.delete(d); await record(db, d.user_id, "document_deleted", d.id)
     path.unlink(missing_ok=True)

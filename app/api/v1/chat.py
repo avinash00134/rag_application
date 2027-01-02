@@ -8,6 +8,7 @@ from app.core.exceptions import AppError
 from app.database import get_db
 from app.models.conversation import Conversation, Thread
 from app.services import streaming_service
+from app.services.moderation_service import moderate
 
 router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
 
@@ -25,6 +26,7 @@ async def owned_thread(db, user_id: str, thread_id: str):
     return conversation, thread
 
 async def open_stream(db, user, thread_id, body):
+    await moderate(body.message)
     return streaming_service.start(user.id, *await owned_thread(db, user.id, thread_id), body)
 
 @router.post("")

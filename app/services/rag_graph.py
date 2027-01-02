@@ -1,10 +1,12 @@
+"""LangGraph routing: whole-document reading or search, with one retry when search finds nothing."""
+import asyncio
 from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy import select
 from app.core.config import get_settings
 from app.models.chunk import Chunk
 from app.models.document import Document
-from app.services import llm_service, retrieval_service
+from app.services import llm_service, retrieval_service, vector_store_service
 from app.services.prompt_service import detect_task
 from app.services.security_service import clean_untrusted
 
@@ -46,8 +48,22 @@ async def gather(db, user_id: str, options, question: str) -> list[dict]:
         return {"chunks": await retrieval_service.search(db, user_id, again), "retried": True}
     g = StateGraph(State)
     for name, node in (("whole", whole), ("search", search), ("retry", retry)): g.add_node(name, node)
-    g.add_conditional_edges(START, lambda s: "search" if detect_task(question) == "qa" else "whole", ["search", "whole"])
+    g.add_conditional_edges(START, lambda s: "whole" if detect_task(question) in ("summary", "comparison", "extraction") else "search", ["search", "whole"])
     g.add_conditional_edges("whole", lambda s: END if s["chunks"] else "search", ["search", END])
     g.add_conditional_edges("search", lambda s: END if s["chunks"] else "retry", ["retry", END])
     g.add_edge("retry", END)
-    return (await g.compile().ainvoke({"chunks": [], "retried": False}))["chunks"]
+    chunks = (await g.compile().ainvoke({"chunks": [], "retried": False}))["chunks"]
+    # search found nothing: small document sets are still read in full
+    return chunks or await whole_documents(db, user_id, options.document_ids)
+
+async def explain_empty(db, user_id: str) -> str | None:
+    """A specific reason when there was nothing to read. None means nothing matched."""
+    rows = (await db.execute(select(Document.status, Document.error).where(Document.user_id == user_id))).all()
+    if not rows: return "You haven't uploaded any documents yet. Add one on the Documents page."
+    if not any(status == "indexed" for status, _ in rows):
+        failed = [error for status, error in rows if status == "failed"]
+        if failed: return f"Your documents could not be processed: {failed[0]}. Fix this, then click Reprocess on the Documents page."
+        return "Your documents are still being processed. Wait until the status shows indexed. If it stays queued, start the worker or set TASKS_INLINE=true."
+    if not await asyncio.to_thread(vector_store_service.count, user_id):
+        return "Your documents have no search vectors for the current embedding model. Run: python -m scripts.reindex"
+    return None

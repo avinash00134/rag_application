@@ -1,6 +1,7 @@
 import asyncio, shutil
 from pathlib import Path
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
+from app.services.email_service import send_reset
 from app.api.v1.deps import current_auth
 from app.core.config import get_settings
 from app.core.exceptions import AuthError
@@ -43,8 +44,9 @@ async def change_password(body: ChangePassword, auth=Depends(current_auth), s=De
     await s.set_password(auth[0], body.new_password)
 
 @router.post("/forgot-password", status_code=202)
-async def forgot(body: Forgot, s=Depends(service)):
+async def forgot(body: Forgot, tasks: BackgroundTasks, s=Depends(service)):
     token = await s.reset_token(body.email)
+    if token: tasks.add_task(send_reset, body.email, token)
     dev = get_settings().environment == "development"  # no email provider yet
     return {"message": "If the account exists, a reset was issued", **({"reset_token": token} if dev else {})}
 

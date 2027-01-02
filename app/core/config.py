@@ -10,15 +10,15 @@ class Settings(BaseSettings):
     access_minutes: int = 15
     refresh_days: int = 7
     embedding_provider: str = "huggingface"  # huggingface | openai
-    embedding_model: str = "BAAI/bge-m3"
+    embedding_model: str = "BAAI/bge-small-en-v1.5"  # English; 384 dimensions, 512 tokens
     embedding_query_prefix: str = ""     # only for models that expect an instruction
     embedding_document_prefix: str = ""
     openai_api_key: str | None = None
     chroma_persist_directory: str = "./storage/chroma_db"
     chroma_host: str | None = None
     chroma_port: int = 8001
-    reranker_model: str = "BAAI/bge-reranker-v2-m3"  # "none" disables
-    rerank_min_score: float = 0.02  # 0..1; drops weaker passages, 0 keeps all
+    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L6-v2"  # "none" disables
+    rerank_min_score: float = 0.0   # 0..1; 0 keeps all, raise only after evaluating
     rerank_candidates: int = 20     # lower is faster on CPU
     pii_entities: str = "EMAIL,CREDIT_CARD,BANK_ACCOUNT,IFSC,AADHAAR,PAN,GOV_ID,PHONE"
     use_presidio: bool = False
@@ -45,6 +45,15 @@ class Settings(BaseSettings):
     vision_max_images: int = 20
     clamav_host: str = ""          # empty = no malware scan
     clamav_port: int = 3310
+    max_failed_logins: int = 5
+    lockout_minutes: int = 15
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    mail_from: str = ""
+    retention_days: int = 0          # 0 keeps chat history forever
+    moderation_enabled: bool = False
     log_dir: str = "logs"
     storage_dir: str = "storage/uploads"
     max_file_mb: int = 20

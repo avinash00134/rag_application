@@ -1,4 +1,5 @@
-import logging
+import logging, time
+from app.services.audit_service import record
 from datetime import timedelta
 from sqlalchemy.exc import IntegrityError
 from app.core.config import get_settings
@@ -32,9 +33,19 @@ class AuthService:
 
     async def login(self, email: str, password: str) -> dict:
         user = await self.users.by_email(email)
-        if not verify_password(user.password_hash if user else DUMMY_HASH, password) or not user:
+        valid = verify_password(user.password_hash if user else DUMMY_HASH, password)
+        locked = bool(user) and user.locked_until > time.time()
+        if not user or not valid or locked:
             logging.getLogger("rag.security").warning("login_failed")
-            raise AuthError()
+            if user and not locked:
+                s = get_settings()
+                user.failed_logins += 1
+                if user.failed_logins >= s.max_failed_logins:
+                    user.failed_logins, user.locked_until = 0, time.time() + s.lockout_minutes * 60
+                await record(self.db, user.id, "login_failed")
+            raise AuthError()  # same message when locked, so accounts can't be probed
+        user.failed_logins = 0
+        await record(self.db, user.id, "login")
         return await self._issue(user.id)
 
     async def refresh(self, token: str) -> dict:
@@ -47,6 +58,7 @@ class AuthService:
 
     async def set_password(self, user: User, new: str) -> None:
         user.password_hash = hash_password(new)
+        user.failed_logins, user.locked_until = 0, 0
         await self.users.revoke_all(user.id); await self.db.commit()
 
     async def reset_token(self, email: str) -> str | None:

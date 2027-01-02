@@ -7,6 +7,12 @@ type Source = { ref?: string; file_name: string; page: number | null };
 type Msg = { role: string; content: string; sources: Source[] };
 type Conv = { id: string; title: string; domain: string };
 const domains = ["general", "healthcare", "legal", "finance", "real_estate", "education", "hospitality"];
+const clean = (text: string) => text.replace(/ ?\[S\d+(?:,\s*S\d+)*\]/g, "");
+// only the files and pages the answer actually cited, each listed once
+function cited(m: Msg) {
+  const used = new Set(m.content.match(/S\d+/g) ?? []);
+  return [...new Set(m.sources.filter(s => s.ref && used.has(s.ref)).map(s => `${s.file_name}${s.page ? `, page ${s.page}` : ""}`))];
+}
 export default function Chat() {
   const list = useData<Conv[]>("/conversations?limit=100");
   const [conv, setConv] = useState<Conv>();
@@ -17,10 +23,11 @@ export default function Chat() {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const current = useRef("");
+  const [ideas, setIdeas] = useState<string[]>([]);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages]);
   useEffect(() => {
-    current.current = thread; setMessages([]);
+    current.current = thread; setMessages([]); setIdeas([]);
     if (conv && thread) api<Msg[]>(`/conversations/${conv.id}/messages?thread_id=${thread}&limit=200`)
       .then(m => current.current === thread && setMessages(m)).catch(e => setStatus(e.message));
   }, [conv?.id, thread]);
@@ -36,7 +43,7 @@ export default function Chat() {
     e.preventDefault();
     const question = input.trim(), id = thread;
     if (!question || busy) return;
-    setInput(""); setBusy(true); setStatus("Searching your documents…");
+    setInput(""); setIdeas([]); setBusy(true); setStatus("Searching your documents…");
     setMessages(m => [...m, { role: "user", content: question, sources: [] }, { role: "assistant", content: "", sources: [] }]);
     const update = (fn: (m: Msg) => Msg) => current.current === id && setMessages(all => [...all.slice(0, -1), fn(all[all.length - 1])]);
     try {
@@ -51,6 +58,7 @@ export default function Chat() {
           const [head, body] = part.split("\n"), event = head.slice(7), data = JSON.parse(body.slice(6));
           if (event === "token") update(m => ({ ...m, content: m.content + data.content }));
           if (event === "citation") update(m => ({ ...m, sources: [...m.sources, data] }));
+          if (event === "suggestions" && current.current === id) setIdeas(data.questions);
           if (event === "status") setStatus(data.stage === "retrieval" ? "Searching your documents…" : "Writing…");
           if (event === "error") setStatus(data.message);
           if (event === "done") setStatus(s => data.status === "failed" ? s : data.status === "cancelled" ? "Stopped" : (data.warnings ?? []).join(" "));
@@ -60,10 +68,10 @@ export default function Chat() {
     setBusy(false);
   }
   return (<div className="grid gap-4 md:grid-cols-[14rem_1fr]">
-    <aside className="card h-fit"><button className="w-full" onClick={() => create().catch(fail)}>New conversation</button>
+    <aside className="card h-fit max-h-[calc(100dvh-7rem)] overflow-y-auto"><button className="w-full" onClick={() => create().catch(fail)}>New conversation</button>
       {list.data?.map(c => <button key={c.id} className={`quiet block text-left ${c.id === conv?.id ? "font-bold" : ""}`} disabled={busy} onClick={() => open(c).catch(fail)}>{c.title}</button>)}
     </aside>
-    {!conv ? <div className="card py-16 text-center"><p className="text-5xl" aria-hidden>💬</p><h1>Ask your documents</h1><p>Start a new conversation or pick one from the list. {status}</p></div> : <section>
+    {!conv ? <div className="card py-16 text-center"><p className="text-5xl" aria-hidden>💬</p><h1>Ask your documents</h1><p>Start a new conversation or pick one from the list. {status}</p></div> : <section className="flex h-[calc(100dvh-7rem)] min-w-0 flex-col">
       <div className="row">
         <select aria-label="Domain" value={conv.domain} onChange={e => change({ domain: e.target.value }).catch(fail)}>{[...new Set([...domains, conv.domain])].map(d => <option key={d}>{d}</option>)}</select>
         <select aria-label="Thread" value={thread} disabled={busy} onChange={e => setThread(e.target.value)}>{threads.map((t, i) => <option key={t} value={t}>Thread {i + 1}</option>)}</select>
@@ -74,13 +82,14 @@ export default function Chat() {
       </div>
       {messages.length === 0 && <div className="row my-6">{["Summarise my documents", "What are the key dates?", "List the main obligations"].map(q =>
         <button key={q} className="quiet card" onClick={() => setInput(q)}>{q}</button>)}</div>}
-      <div className="mt-4">{messages.map((m, i) => m.role === "user" ? <div key={i} className="mine">{m.content}</div> : <div key={i} className="card">
-        <div className="answer">{m.content ? <Markdown remarkPlugins={[remarkGfm]}>{m.content}</Markdown> : <span className="dots" aria-label="Writing" />}</div>
-        {m.content && <button className="quiet" onClick={() => navigator.clipboard.writeText(m.content).then(() => setStatus("Answer copied"))}>Copy answer</button>}
-        <div className="row">{[...new Set(m.sources.map(s => `${s.ref ? `${s.ref} · ` : ""}${s.file_name}${s.page ? `, page ${s.page}` : ""}`))].map(s => <span key={s} className="mark">{s}</span>)}</div>
+      <div className="mt-4 min-h-0 flex-1 overflow-y-auto">{messages.map((m, i) => m.role === "user" ? <div key={i} className="mine">{m.content}</div> : <div key={i} className="card">
+        <div className="answer">{m.content ? <Markdown remarkPlugins={[remarkGfm]}>{clean(m.content)}</Markdown> : <span className="dots" aria-label="Writing" />}</div>
+        {m.content && <button className="quiet" onClick={() => navigator.clipboard.writeText(clean(m.content)).then(() => setStatus("Answer copied"))}>Copy answer</button>}
+        <div className="row">{cited(m).map(s => <span key={s} className="mark">{s}</span>)}</div>
       </div>)}<div ref={end} /></div>
       <p role="status">{status}</p>
-      <form onSubmit={ask} className="row mt-2"><input className="flex-1" value={input} onChange={e => setInput(e.target.value)} placeholder="Ask about your documents" />
+      {!busy && <div className="row">{ideas.map(q => <button key={q} className="quiet card" onClick={() => setInput(q)}>{q}</button>)}</div>}
+      <form onSubmit={ask} className="mt-2 flex shrink-0 gap-2"><input className="min-w-0 flex-1" value={input} onChange={e => setInput(e.target.value)} placeholder="Ask about your documents" />
         {busy ? <button type="button" onClick={() => api(`/chat/${thread}/cancel`, send("POST")).catch(fail)}>Stop</button> : <button>Send</button>}</form>
     </section>}
   </div>);

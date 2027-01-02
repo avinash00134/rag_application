@@ -7,6 +7,7 @@ from app.database import get_engine
 from app.models.conversation import Message
 from app.services import answer_service, llm_service, memory_service, rag_graph
 from app.services.pii_service import mask
+from app.services.audit_service import record as audit
 from app.services.security_service import check_input, clean_untrusted, guard_output
 
 log = logging.getLogger("rag.llm")
@@ -49,6 +50,8 @@ async def _produce(user_id, conversation, thread, body, question, out: asyncio.Q
                 db.add(Message(thread_id=thread.id, role="user", content=question, tokens=len(question) // 4 + 1,
                                request_id=body.request_id))
                 await db.commit()
+            if chunks:
+                await audit(db, user_id, "documents_read", ",".join(sorted({c["document_id"] for c in chunks})))
             for n, c in enumerate(chunks, 1):
                 source = {"ref": f"S{n}", **{k: c[k] for k in ("document_id", "file_name", "page", "chunk_id")}}
                 sources.append(source); out.put_nowait(sse("citation", source))
@@ -58,7 +61,8 @@ async def _produce(user_id, conversation, thread, body, question, out: asyncio.Q
                 nonlocal text
                 safe = guard_output(piece, messages[0]["content"])
                 text += safe; out.put_nowait(sse("token", {"content": safe}))
-            gen = answer_service.generate(messages, chunks, user_id, usage)
+            reason = None if chunks else await rag_graph.explain_empty(db, user_id)
+            gen = answer_service.generate(messages, chunks, user_id, usage, reason)
             try:
                 async for token in gen:
                     if stop.is_set(): status = "cancelled"; break
@@ -71,6 +75,8 @@ async def _produce(user_id, conversation, thread, body, question, out: asyncio.Q
             if not text and status == "completed": raise ValueError("Empty model response")
             if status == "completed":
                 warnings = await answer_service.finish(messages, chunks, user_id, usage, text)
+                if chunks and (ideas := await answer_service.follow_ups(question, text)):
+                    out.put_nowait(sse("suggestions", {"questions": ideas}))
     except Exception as e:
         status = "failed"
         log.error("generation_failed", exc_info=True, extra={"ctx": {"thread_id": thread.id, "error": type(e).__name__}})
