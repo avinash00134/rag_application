@@ -1,3 +1,4 @@
+from langsmith import traceable
 import hashlib, math
 from functools import lru_cache
 from app.core.config import get_settings
@@ -28,7 +29,10 @@ def model_version() -> str:
     s = get_settings()
     return f"{s.embedding_provider}:{s.embedding_model}"
 
+@traceable(run_type="embedding", name="embed", process_inputs=lambda i: {"texts": len(i["texts"]), "kind": i.get("kind", "document")},
+           process_outputs=lambda o: {"vectors": len(o["output"] if isinstance(o, dict) else o)})
 def embed(texts: list[str], kind: str = "document") -> list[list[float]]:
+    """One model for both sides; kind selects the query or document prefix."""
     s = get_settings()
     prefix = s.embedding_query_prefix if kind == "query" else s.embedding_document_prefix
     if get_settings().embedding_provider == "openai": texts = [mask(t) for t in texts]  # third party
@@ -40,4 +44,5 @@ def embed(texts: list[str], kind: str = "document") -> list[list[float]]:
     return vectors
 
 def indexed_text(title: str | None, section: str | None, text: str) -> str:
+    """What gets embedded and reranked: the chunk with its document title and heading."""
     return "\n".join(filter(None, [" | ".join(filter(None, [title, section])), text]))

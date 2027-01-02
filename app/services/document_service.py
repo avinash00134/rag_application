@@ -1,3 +1,4 @@
+from langsmith import traceable
 import asyncio, hashlib, io, logging, zipfile
 from pathlib import Path
 from sqlalchemy import select, update
@@ -50,6 +51,7 @@ async def save(db, user_id: str, name: str, data: bytes) -> Document:
     await asyncio.to_thread(target.write_bytes, data)
     return d
 
+@traceable(name="process_document")
 async def process(document_id: str) -> None:
     async with async_sessionmaker(get_engine(), expire_on_commit=False)() as db:
         claim = await db.execute(update(Document).where(Document.id == document_id, Document.status == "queued")

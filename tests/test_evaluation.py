@@ -8,7 +8,8 @@ from app.services.evaluation_runner import evaluate
 def test_retrieval_scores():
     s = ev.retrieval_scores(["noise", "Alpha  here", "beta"], ["alpha here", "gamma"])
     assert (s["recall"], s["mrr"], s["hit_rate"]) == (0.5, 0.5, 1.0)
-    assert ev.citation_accuracy("x [S1] y [S4]", [{}, {}]) == 0.5
+    sources = [{"file_name": "a.pdf", "page": 1}]
+    assert ev.citation_accuracy("x [a.pdf, 1] y [b.pdf, 4]", sources) == 0.5
 
 def test_judges_and_runner(monkeypatch):
     async def judge(instruction, text, max_tokens=500):

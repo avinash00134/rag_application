@@ -5,12 +5,14 @@ from app.core import metrics
 from sqlalchemy import text
 from app.api.v1 import auth, documents, indexing, retrieval, conversations, prompts, security, chat
 from app.core.config import get_settings
+from app.core import tracing
 from app.core.exceptions import AppError
 from app.core.logging import request_id, setup_logging
 from app.database import get_engine
 from app.services.security_service import allow
 
 setup_logging(get_settings().log_dir)
+tracing.setup()
 app = FastAPI(title="Multi-Document RAG", version="0.1.0")
 app.include_router(auth.router)
 app.include_router(indexing.router)

@@ -25,7 +25,8 @@ Pillow>=10
 chromadb==1.5.9
 langchain-text-splitters>=0.3
 tiktoken>=0.7
-sentence-transformers>=3
+sentence-transformers>=4
 openai>=1.40
 qdrant-client>=1.10
 langgraph>=0.2
+langsmith>=0.3

@@ -8,10 +8,12 @@ def test_no_sources_means_no_model_call(monkeypatch):
     monkeypatch.setattr(llm_service, "stream", None)  # would fail if called
     assert asyncio.run(collect(answers.generate([], [], "u", {}))) == answers.NO_ANSWER
 
-def test_warnings():
-    run = lambda text, usage: asyncio.run(answers.finish([{"x": text}], [{"text": "a"}], "u", usage, text))
-    assert run("fine [S1]", {}) == []
-    assert len(run("bad [S9]", {"truncated": True})) == 2
+def test_warnings(monkeypatch):
+    monkeypatch.setattr(get_settings(), "verify_answers", False)  # no real model call
+    chunks = [{"text": "a", "file_name": "a.txt", "page": None}]
+    run = lambda text, usage: asyncio.run(answers.finish([{"x": text}], chunks, "u", usage, text))
+    assert run("fine [a.txt]", {}) == []
+    assert len(run("bad [nope.txt]", {"truncated": True})) == 2
 
 def test_fallback(monkeypatch):
     async def call(model, *args):

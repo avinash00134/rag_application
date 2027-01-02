@@ -1,3 +1,4 @@
+from langsmith import traceable
 import asyncio, logging, math, re, time
 from collections import Counter
 from functools import lru_cache
@@ -54,8 +55,12 @@ def rewrite(query: str, history: list[str]) -> str:
 @lru_cache
 def _reranker():
     from sentence_transformers import CrossEncoder
-    return CrossEncoder(get_settings().reranker_model, max_length=1024)
+    import torch
+    # sigmoid keeps every model's scores in 0..1; 512 is this model's input limit
+    return CrossEncoder(get_settings().reranker_model, max_length=512, activation_fn=torch.nn.Sigmoid())
 
+@traceable(name="rerank", process_inputs=lambda i: {"query": i["query"], "candidates": len(i["ids"])},
+           process_outputs=lambda o: {"kept": len(o["output"] if isinstance(o, dict) else o)})
 def rerank(query: str, ids: list[str], rows: dict) -> list[str]:
     s = get_settings()
     if s.reranker_model == "none" or not ids: return ids
@@ -73,6 +78,7 @@ def compress(query_vector, text: str, keep=5) -> str:
     return " ".join(sentences[i] for i in sorted(top))
 
 async def keyword_search(db, allowed, query: str, expand: bool, limit=30) -> list[str]:
+    """PostgreSQL full-text search on an index. SQLite (tests, dev) falls back to in-memory BM25."""
     terms = tokenize(query)
     if not terms: return []
     if db.bind.dialect.name == "postgresql":
@@ -116,6 +122,9 @@ def _rank(query, vector, dense, sparse, vectors, rows: dict, o) -> list[dict]:
         if len(results) == o.top_k: break
     return results
 
+@traceable(run_type="retriever", name="search",
+           process_inputs=lambda i: {"query": i["options"].query, "mode": i["options"].mode},
+           process_outputs=lambda o: {"documents": [{"page_content": r["text"], "type": "Document", "metadata": {"file": r["file_name"], "page": r["page"]}} for r in (o["output"] if isinstance(o, dict) else o)]})
 async def search(db, user_id: str, options) -> list[dict]:
     start = time.perf_counter()
     owned = select(Document.id).where(Document.user_id == user_id)

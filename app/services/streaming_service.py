@@ -1,3 +1,4 @@
+from langsmith import traceable
 import asyncio, json, logging, re
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -23,6 +24,7 @@ async def _existing(db, thread_id, request_id):
     q = select(Message).where(Message.thread_id == thread_id, Message.request_id == request_id)
     return {m.role: m for m in (await db.scalars(q)).all()} if request_id else {}
 
+@traceable(name="chat", process_inputs=lambda i: {"question": i["question"], "thread_id": i["thread"].id, "user_id": i["user_id"]})
 async def _produce(user_id, conversation, thread, body, question, out: asyncio.Queue, stop: asyncio.Event):
     text, pending, sources, usage, status = "", "", [], {}, "completed"
     warnings: list[str] = []

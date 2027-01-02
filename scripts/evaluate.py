@@ -2,11 +2,13 @@
 import argparse, asyncio, json, sys, time
 from pathlib import Path
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from app.core import tracing
 from app.database import get_engine
 from app.repositories.users import UserRepository
 from app.services.evaluation_runner import evaluate
 
 async def main() -> int:
+    tracing.setup()
     p = argparse.ArgumentParser()
     p.add_argument("--email", required=True)
     p.add_argument("--dataset", default="eval/dataset.jsonl")

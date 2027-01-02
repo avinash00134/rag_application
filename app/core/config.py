@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     environment: str = "production"
     secret_key: str = Field(min_length=32)
     database_url: str
+    langsmith_agent_id: str = ""                # set = send to this agent, not a project
+    langsmith_agent_environment: str = "local"  # local | development | staging | production
     access_minutes: int = 15
     refresh_days: int = 7
     embedding_provider: str = "huggingface"  # huggingface | openai
@@ -55,6 +57,11 @@ class Settings(BaseSettings):
     retention_days: int = 0          # 0 keeps chat history forever
     moderation_enabled: bool = False
     guard_model_enabled: bool = False   # small model also screens questions for injection
+    langsmith_tracing: bool = False
+    langsmith_api_key: str | None = None
+    langsmith_project: str = "rag-app"
+    langsmith_endpoint: str = "https://api.smith.langchain.com"  # change for other regions
+    langsmith_hide_content: bool = False  # true = send timings and tokens, no text
     log_dir: str = "logs"
     storage_dir: str = "storage/uploads"
     max_file_mb: int = 20

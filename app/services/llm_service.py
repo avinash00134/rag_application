@@ -1,5 +1,6 @@
 import logging, time
 from functools import lru_cache
+from app.core import tracing
 from app.core.config import get_settings
 
 log = logging.getLogger("rag.llm")
@@ -8,7 +9,7 @@ log = logging.getLogger("rag.llm")
 def client():
     from openai import AsyncOpenAI
     s = get_settings()
-    return AsyncOpenAI(api_key=s.llm_api_key or s.openai_api_key, timeout=s.llm_timeout, max_retries=3)
+    return tracing.wrap(AsyncOpenAI(api_key=s.llm_api_key or s.openai_api_key, timeout=s.llm_timeout, max_retries=3))
 
 async def _call(model, messages, usage, limit):
     """Yields text; records token counts and usage['truncated']."""
