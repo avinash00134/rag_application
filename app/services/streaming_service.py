@@ -1,5 +1,6 @@
 from langsmith import traceable
-import asyncio, json, logging, re
+import asyncio, json, logging, re, time
+from app.services.retrieval_service import rewrite
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.api.v1.retrieval import SearchOptions
@@ -18,6 +19,8 @@ log = logging.getLogger("rag.llm")
 active: dict[str, asyncio.Event] = {}  # thread_id -> cancel flag (single process)
 _tasks: set = set()
 
+def elapsed(start: float) -> int: return round((time.perf_counter() - start) * 1000)
+
 def sse(event: str, data: dict) -> str: return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 async def _existing(db, thread_id, request_id):
@@ -28,6 +31,7 @@ async def _existing(db, thread_id, request_id):
 async def _produce(user_id, conversation, thread, body, question, out: asyncio.Queue, stop: asyncio.Event):
     text, pending, sources, usage, status = "", "", [], {}, "completed"
     warnings: list[str] = []
+    started, timing = time.perf_counter(), {}
     try:
         async with async_sessionmaker(get_engine(), expire_on_commit=False)() as db:
             thread = await db.merge(thread)
@@ -40,7 +44,7 @@ async def _produce(user_id, conversation, thread, body, question, out: asyncio.Q
                  .order_by(Message.id.desc()).limit(3))
             if user_msg := prior.get("user"): q = q.where(Message.id != user_msg.id)
             history = list(reversed((await db.scalars(q)).all()))
-            standalone = history and await llm_service.complete(
+            standalone = history and rewrite(question, history) != question and await llm_service.complete(
                 "Rewrite the last question so it stands alone. Return only the question.",
                 clean_untrusted("\n".join([*history, question])))
             options = SearchOptions(query=(standalone or question)[:2000], document_ids=body.document_ids,
@@ -60,6 +64,7 @@ async def _produce(user_id, conversation, thread, body, question, out: asyncio.Q
             for n, c in enumerate(chunks, 1):
                 source = {"ref": f"S{n}", **{k: c[k] for k in ("document_id", "file_name", "page", "chunk_id")}}
                 sources.append(source); out.put_nowait(sse("citation", source))
+            timing["retrieval_ms"] = elapsed(started)
             out.put_nowait(sse("status", {"stage": "generating"}))
 
             def release(piece):
@@ -71,6 +76,7 @@ async def _produce(user_id, conversation, thread, body, question, out: asyncio.Q
             try:
                 async for token in gen:
                     if stop.is_set(): status = "cancelled"; break
+                    timing.setdefault("first_token_ms", elapsed(started))
                     pending += token
                     # release whole sentences only, so PII split across tokens is still masked
                     if not get_settings().moderation_enabled and (cut := [m.end() for m in re.finditer(r"[.!?]\s|\n", pending)]):
@@ -83,8 +89,6 @@ async def _produce(user_id, conversation, thread, body, question, out: asyncio.Q
             if not text and status == "completed": raise ValueError("Empty model response")
             if status == "completed":
                 warnings = await answer_service.finish(messages, chunks, user_id, usage, text)
-                if chunks and (ideas := await answer_service.follow_ups(question, text)):
-                    out.put_nowait(sse("suggestions", {"questions": ideas}))
     except Exception as e:
         status = "failed"
         log.error("generation_failed", exc_info=True, extra={"ctx": {"thread_id": thread.id, "error": type(e).__name__}})
@@ -98,7 +102,11 @@ async def _produce(user_id, conversation, thread, body, question, out: asyncio.Q
                 message_id = m.id
         active.pop(thread.id, None)
         out.put_nowait(sse("done", {"status": status, "message_id": message_id, "warnings": warnings}))
-        out.put_nowait(None)
+        log.info("chat_timing", extra={"ctx": {**timing, "total_ms": elapsed(started)}})
+        try:
+            if status == "completed" and sources and (ideas := await answer_service.follow_ups(question, text)):
+                out.put_nowait(sse("suggestions", {"questions": ideas}))
+        finally: out.put_nowait(None)
 
 def start(user_id, conversation, thread, body):
     """Validates up front, then generates in a task so a disconnect still saves the partial answer."""

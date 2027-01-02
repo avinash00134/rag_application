@@ -1,5 +1,9 @@
 import logging, time, uuid
+import asyncio
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
+from app.services.embedding_service import embed
+from app.services.retrieval_service import _reranker
 from fastapi.responses import JSONResponse, PlainTextResponse
 from app.core import metrics
 from sqlalchemy import text
@@ -13,7 +17,19 @@ from app.services.security_service import allow
 
 setup_logging(get_settings().log_dir)
 tracing.setup()
-app = FastAPI(title="Multi-Document RAG", version="0.1.0")
+async def warm_up():
+    try:
+        await asyncio.to_thread(embed, ["warm up"], "query")
+        if get_settings().reranker_model != "none": await asyncio.to_thread(_reranker)
+    except Exception:
+        logging.getLogger("rag.api").error("warm_up_failed", exc_info=True)
+
+@asynccontextmanager
+async def lifespan(app):
+    await warm_up()
+    yield
+
+app = FastAPI(title="Multi-Document RAG", version="0.1.0", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(indexing.router)
 app.include_router(documents.router)

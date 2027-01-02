@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     langsmith_project: str = "rag-app"
     langsmith_endpoint: str = "https://api.smith.langchain.com"  # change for other regions
     langsmith_hide_content: bool = False  # true = send timings and tokens, no text
+    llm_reasoning_effort: str = "low"  # empty = model default
     log_dir: str = "logs"
     storage_dir: str = "storage/uploads"
     max_file_mb: int = 20

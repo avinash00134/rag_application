@@ -23,6 +23,7 @@ export default function Chat() {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const current = useRef("");
+  const latest = useRef(0);
   const [ideas, setIdeas] = useState<string[]>([]);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages]);
@@ -43,7 +44,8 @@ export default function Chat() {
     e.preventDefault();
     const question = input.trim(), id = thread;
     if (!question || busy) return;
-    setInput(""); setIdeas([]); setBusy(true); setStatus("Searching your documents…");
+    setInput(""); setIdeas([]); setBusy(true);
+    const turn = ++latest.current; setStatus("Searching your documents…");
     setMessages(m => [...m, { role: "user", content: question, sources: [] }, { role: "assistant", content: "", sources: [] }]);
     const update = (fn: (m: Msg) => Msg) => current.current === id && setMessages(all => [...all.slice(0, -1), fn(all[all.length - 1])]);
     try {
@@ -58,14 +60,15 @@ export default function Chat() {
           const [head, body] = part.split("\n"), event = head.slice(7), data = JSON.parse(body.slice(6));
           if (event === "token") update(m => ({ ...m, content: m.content + data.content }));
           if (event === "citation") update(m => ({ ...m, sources: [...m.sources, data] }));
-          if (event === "suggestions" && current.current === id) setIdeas(data.questions);
+          if (event === "done") setBusy(false);
+          if (event === "suggestions" && current.current === id && latest.current === turn) setIdeas(data.questions);
           if (event === "status") setStatus(data.stage === "retrieval" ? "Searching your documents…" : "Writing…");
           if (event === "error") setStatus(data.message);
           if (event === "done") setStatus(s => data.status === "failed" ? s : data.status === "cancelled" ? "Stopped" : (data.warnings ?? []).join(" "));
         }
       }
     } catch (err) { fail(err as Error); }
-    setBusy(false);
+    if (latest.current === turn) setBusy(false);
   }
   return (<div className="grid gap-4 md:grid-cols-[14rem_1fr]">
     <aside className="card h-fit max-h-[calc(100dvh-7rem)] overflow-y-auto"><button className="w-full" onClick={() => create().catch(fail)}>New conversation</button>

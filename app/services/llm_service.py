@@ -18,8 +18,14 @@ async def _call(model, messages, usage, limit):
         yield "Test answer [S1]. "; yield "Contact test@example.com now."
         return
     extra = {} if s.llm_temperature is None else {"temperature": s.llm_temperature}
-    r = await client().chat.completions.create(model=model, messages=messages, stream=True, max_completion_tokens=limit,
-                                               stream_options={"include_usage": True}, **extra)
+    if s.llm_reasoning_effort: extra["reasoning_effort"] = s.llm_reasoning_effort
+    async def create():
+        return await client().chat.completions.create(model=model, messages=messages, stream=True,
+                   max_completion_tokens=limit, stream_options={"include_usage": True}, **extra)
+    try: r = await create()
+    except Exception as e:
+        if type(e).__name__ != "BadRequestError" or not extra.pop("reasoning_effort", None): raise
+        r = await create()  # this model doesn't accept the setting
     async with r:
         async for chunk in r:
             if chunk.usage: usage.update(prompt=chunk.usage.prompt_tokens, completion=chunk.usage.completion_tokens)
