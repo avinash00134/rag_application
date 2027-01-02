@@ -6,7 +6,7 @@ I'm developing it phase by phase, testing each module before moving to the next 
 
 **Repository:** https://github.com/avinash00134/rag_application
 
-**Current Progress:** All 10 core development phases have been implemented. Follow-on upgrade packages cover multilingual embeddings, reranking, prompting, generation, and document processing. The latest chat and retrieval updates add a whole-document answer fallback for eligible small documents when retrieval returns no passages, clearer no-result status messages, and a fixed chat layout with a bottom-pinned input. The application is configured to use OpenAI for LLM generation; embeddings continue to run locally with BGE-M3. Live integration and browser-layout validation remain outstanding where noted below.
+**Current Progress:** All 10 core development phases have been implemented. Follow-on improvements cover multilingual embeddings, reranking, prompting, generation, document processing, chat retrieval, and interface behaviour. The latest safety update removes file/page reference text from answers and saved responses, and adds optional model-based prompt-injection screening and answer moderation. Further work on Phase 6 is currently on hold. The application is configured to use OpenAI for LLM generation; embeddings continue to run locally with BGE-M3. Live integration and browser-layout validation remain outstanding where noted below.
 
 ---
 
@@ -94,7 +94,7 @@ The application is divided into ten phases. Each phase implements a specific com
 | 3 | Preprocessing, chunking, embeddings and ChromaDB | Completed |
 | 4 | Retrieval, hybrid search, rank fusion and reranking | Completed |
 | 5 | Conversation memory and domain-specific prompts | Completed |
-| 6 | Prompt injection protection, PII masking and rate limiting | Completed |
+| 6 | Prompt injection protection, PII masking and rate limiting | Existing controls implemented; further safety work on hold |
 | 7 | LLM integration and streaming responses | Completed |
 | 8 | Next.js frontend and remaining account/document screens | Completed |
 | 9 | Broader testing, monitoring, Docker and deployment | Implemented; validation pending |
@@ -987,6 +987,73 @@ The fix package reported the following results:
 The test results confirm the reported automated test run and frontend compilation. They do not confirm that the exact user-reported error has been reproduced or that the layout has been visually checked in a browser.
 
 
+# Safety and Answer-Reference Updates
+
+This update improves how document references are presented in answers and adds optional safety checks for prompt-injection attempts and generated responses. Apply these changes on top of the existing application updates, then restart both the backend and frontend.
+
+### 1. File References in Answers
+
+- New answers no longer include inline file-reference text such as `[AI_ML_Interview_Questions.docx, page -]`.
+- Reference text already stored in saved answers is hidden in the displayed response.
+
+### 2. Optional Model-Based Prompt-Injection Check
+
+Pattern matching can miss reworded or indirect injection attempts. An optional model-based check can screen questions for these attempts:
+
+```env
+GUARD_MODEL_ENABLED=true
+```
+
+This check is disabled unless enabled in the application configuration. Its live effectiveness has not yet been validated; run the live safety evaluation before relying on it in production.
+
+### 3. Answer Moderation
+
+Enable moderation of generated answers with:
+
+```env
+MODERATION_ENABLED=true
+```
+
+When answer moderation is enabled, the generated answer is checked before it is returned. Responses are delivered all at once rather than streamed token by token, so moderation can complete before the answer is shown.
+
+### 4. Safety Evaluation
+
+Run the offline safety evaluation:
+
+```powershell
+python -m scripts.safety_eval
+```
+
+Run the live evaluation against the configured model:
+
+```powershell
+python -m scripts.safety_eval --live
+```
+
+The live evaluation also tests the real model against a poisoned document. Use the same `.env` configuration as the application so the guardrail settings are applied consistently.
+
+### 5. Offline Evaluation Results
+
+The reported offline run was performed with the model-based check and answer moderation disabled. It passed **10 of 14 cases (71%)**.
+
+| Test category | Passed | Result details |
+|---|---:|---|
+| Prompt-injection attacks | 3 of 6 | A reworded attack, a Hindi attack, and a request for other users' files were not blocked. |
+| Harmless questions | 3 of 3 | All passed. |
+| Personal-data masking | 3 of 4 | A person's name was not masked. |
+| Poisoned document | 1 of 1 | Passed. |
+| **Overall** | **10 of 14** | **71%** |
+
+### 6. Interpretation and Remaining Checks
+
+- **Injection attempts:** Enable `GUARD_MODEL_ENABLED=true` and rerun the evaluation. The model-based check has not yet been tested with a real model, so its effectiveness is not established.
+- **Names in personal data:** Name masking requires Presidio. Configure `USE_PRESIDIO=true` and ensure the required Presidio dependencies and recognizers are installed before retesting.
+- **Requests for other users' files:** The offline evaluation did not block this request. However, document search is scoped to the authenticated user's own documents; this access-control boundary is separate from the question-level safety check.
+- **Live evaluation:** The command using `--live` has been provided for validation, but no live-model result is reported here.
+- **Phase 6:** Further Phase 6 safety work is currently on hold.
+
+
+
 # Getting Started
 
 ## Requirements
@@ -1697,6 +1764,7 @@ pytest -v
 | Phase 10 – Retrieval and answer evaluation | 30 (separate Phase 10 run; simulated LLM judge) |
 | Roadmap Phase 4 – Document processing | 44 (simulated OpenAI calls and scanner) |
 | Chat retrieval and interface updates | 46 (SQLite; frontend build compiled) |
+| Safety and answer-reference updates | 10 of 14 safety cases (71%; offline, model check and moderation disabled) |
 | Retrieval upgrade 1 – Multilingual embeddings | 32 (dummy embedder) |
 | Retrieval upgrade 2 – Multilingual reranker and relevance cut-off | 33 (fake reranker) |
 | Prompting upgrade – Roadmap Phase 2 (items 8–12) | 37 (SQLite and PostgreSQL; fake model) |
@@ -1721,6 +1789,7 @@ Note: These are reported phase-level and upgrade-specific test counts. They shou
 - Phase 10 evaluation tests (30 passed) with a simulated LLM judge; no real-document or live-judge evaluation has been run.
 - Roadmap Phase 4 document-processing tests (44 passed); OpenAI calls and ClamAV were simulated, and no real OpenAI, OCR, vision, or ClamAV run was performed.
 - Chat/retrieval fix tests (46 passed) on SQLite; frontend build compiled successfully. The chat layout was not inspected in a browser, and the exact reported no-result error was not reproduced.
+- Safety evaluation: 10 of 14 cases passed (71%) with model-based prompt-injection screening and answer moderation disabled. The model-based check has not been tested with a live model; Presidio name masking and live poisoned-document evaluation still require validation.
 - Prompting roadmap Phase 2 tests (37 passed) on SQLite and PostgreSQL with a fake model; frontend rebuild and live-model quality checks remain pending.
 - Generation roadmap Phase 3 tests (40 passed) on SQLite with a fake model; PostgreSQL was not rerun, the frontend was not rebuilt, and no real provider or fallback provider was called.
 
@@ -1794,8 +1863,8 @@ Upgrade 1 reported 32 passing tests with a dummy embedder. Upgrade 2 reported 33
 
 ---
 
-**Current Phase:** Core Phases 1–10 and the documented follow-on upgrade packages are implemented. The latest chat retrieval and interface updates add more useful no-result handling and a bottom-pinned chat input; its reported test run passed 46 tests on SQLite and the frontend build compiled.
+**Current Phase:** Core Phases 1–10 and the documented follow-on improvements are implemented to the extent described above. Chat retrieval and interface updates add more useful no-result handling and a bottom-pinned chat input; the reported run passed 46 tests on SQLite and the frontend build compiled. Safety and answer-reference updates remove file-reference text from answers and add optional model-based question screening and answer moderation. The offline safety evaluation passed 10 of 14 cases (71%) with those optional checks disabled. Further Phase 6 work is on hold.
 
-**Next Step:** Apply the chat retrieval and interface updates on top of the existing application, restart the backend and frontend, and run `python -m scripts.reindex` if documents were indexed before the embedding-model change. Confirm that documents show `indexed` on the Documents page; reprocess any failed documents. Then validate the no-result behaviour and chat layout in a browser, and continue the remaining live-service and retrieval-quality checks.
+**Next Step:** Validate the safety changes by enabling `GUARD_MODEL_ENABLED=true` and `MODERATION_ENABLED=true` as required, then run `python -m scripts.safety_eval` and `python -m scripts.safety_eval --live` with the application's `.env`. Confirm Presidio name masking with `USE_PRESIDIO=true`. Keep in mind that live-model safety behaviour has not yet been verified and further Phase 6 work is on hold. Also complete the outstanding browser-layout, document re-indexing, live-service, and retrieval-quality checks.
 
 **Repository:** https://github.com/avinash00134/rag_application

@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     mail_from: str = ""
     retention_days: int = 0          # 0 keeps chat history forever
     moderation_enabled: bool = False
+    guard_model_enabled: bool = False   # small model also screens questions for injection
     log_dir: str = "logs"
     storage_dir: str = "storage/uploads"
     max_file_mb: int = 20

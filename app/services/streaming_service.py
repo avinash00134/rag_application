@@ -2,7 +2,10 @@ import asyncio, json, logging, re
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.api.v1.retrieval import SearchOptions
+from app.core.config import get_settings
 from app.core.exceptions import Conflict
+from app.services import moderation_service
+from app.services.security_service import Blocked
 from app.database import get_engine
 from app.models.conversation import Message
 from app.services import answer_service, llm_service, memory_service, rag_graph
@@ -68,9 +71,12 @@ async def _produce(user_id, conversation, thread, body, question, out: asyncio.Q
                     if stop.is_set(): status = "cancelled"; break
                     pending += token
                     # release whole sentences only, so PII split across tokens is still masked
-                    if cut := [m.end() for m in re.finditer(r"[.!?]\s|\n", pending)]:
+                    if not get_settings().moderation_enabled and (cut := [m.end() for m in re.finditer(r"[.!?]\s|\n", pending)]):
                         release(pending[:cut[-1]]); pending = pending[cut[-1]:]
             finally: await gen.aclose()
+            if pending and get_settings().moderation_enabled:  # whole answer is checked before it is shown
+                try: await moderation_service.moderate(pending, user_input=False)
+                except Blocked: pending = "I can't share that answer."
             if pending: release(pending)
             if not text and status == "completed": raise ValueError("Empty model response")
             if status == "completed":

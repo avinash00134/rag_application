@@ -32,12 +32,14 @@ def clean_untrusted(text: str) -> str:
     if len(kept) < len(parts): log.warning("indirect_injection_removed", extra={"ctx": {"count": len(parts) - len(kept)}})
     return mask("".join(kept))
 
+FILE_REF = re.compile(r"[ \t]*\[[^\[\]\n]+\.(?:pdf|docx?|txt|md|csv|json|xlsx?|pptx|html|xml|png|jpe?g|tiff)(?:,\s*page\s*(?:\d+|-))?\]", re.I)
+
 def guard_output(text: str, system_prompt: str) -> str:
-    lines = [l.strip() for l in system_prompt.splitlines() if len(l.strip()) > 40]
+    lines = [l.strip() for l in system_prompt.split("Examples of the answer style")[0].splitlines() if len(l.strip()) > 40]
     if any(l in text for l in lines):
         log.warning("prompt_leak_blocked")
         return "I can't share my internal instructions."
-    return mask(text)
+    return mask(FILE_REF.sub("", text))
 
 _hits: dict[str, deque] = defaultdict(deque)
 _redis = None

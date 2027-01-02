@@ -7,7 +7,7 @@ type Source = { ref?: string; file_name: string; page: number | null };
 type Msg = { role: string; content: string; sources: Source[] };
 type Conv = { id: string; title: string; domain: string };
 const domains = ["general", "healthcare", "legal", "finance", "real_estate", "education", "hospitality"];
-const clean = (text: string) => text.replace(/ ?\[S\d+(?:,\s*S\d+)*\]/g, "");
+const clean = (text: string) => text.replace(/[ \t]*\[[^\[\]\n]+\.(?:pdf|docx?|txt|md|csv|json|xlsx?|pptx|html|xml|png|jpe?g|tiff)(?:,\s*page\s*(?:\d+|-))?\]/gi, "").replace(/ ?\[S\d+(?:,\s*S\d+)*\]/g, "");
 // only the files and pages the answer actually cited, each listed once
 function cited(m: Msg) {
   const used = new Set(m.content.match(/S\d+/g) ?? []);
